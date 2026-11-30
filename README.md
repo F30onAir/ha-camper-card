@@ -4,7 +4,7 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 
 *Deutsch:* Dashboard-Karte für Home Assistant: Wohnwagen, Wohnmobil oder Camper Van in der Seitenansicht mit Tanks, Batterie, Solar und Licht, dazu Ausrichten mit Keilhöhen. Deutsch und Englisch, funktioniert ohne Internet, braucht keine Integration.
 
-> **Status: early test version (0.5.1).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
+> **Status: early test version (0.5.2).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
 
 <p align="center"><img src="https://raw.githubusercontent.com/F30onAir/ha-camper-card/main/docs/images/overview-dark.png" alt="Camper Card in dark theme: caravan in side view with lit windows, solar panel, battery, fresh water tank and gas bottle, tiles for battery, solar, water, gas and temperatures below" width="640"></p>
 
@@ -66,7 +66,7 @@ Number fields also take `input_number` and `number`, switch fields also `input_b
 
 **Two solar sources.** With `solar2` assigned, the solar tile shows the total and both values below it, for example "Solar 1 210 W · Solar 2 95 W". Name them under `names:` (`solar`, `solar2`), for example "Roof" and "Solar bag". The roof panel in the side view shows the total, and the total counts for the charge source. A source that is offline is shown as "offline" and left out of the total. kW readings are converted to W.
 
-**Charge source.** A BMS only measures the total at the battery. The card counts the battery as charging above 5 W and then looks at the sources: solar above 5 W means solar. The charger counts when its switch is on and its plug draws at least `charger_min_power` (default 10 W). If only one of the two is assigned, that one decides. If both are assigned and one of them is offline, the charger does not count. Power readings in kW (battery, solar, charger) are converted to W, battery power in A counts via `battery_voltage`. The card shows solar, charger, both, or "unknown" if no source explains the charging.
+**Charge source.** A BMS only measures the total at the battery. The card counts the battery as charging above 5 W and then looks at the sources: solar above 5 W means solar. The charger counts when its switch is on and its plug draws at least `charger_min_power` (default 10 W). If only one of the two is assigned, that one decides. If both are assigned and one of them is offline, the charger does not count, also with `offline: hide`, where its tile is hidden. Power readings in kW (battery, solar, charger) are converted to W, battery power in A counts via `battery_voltage`. The card shows solar, charger, both, or "unknown" if no source explains the charging.
 
 **Tested in a real caravan:** LiFePO4 battery with Bluetooth BMS via [BMS BLE](https://github.com/patman15/BMS_BLE-HA) (HACS), gas bottle via the built-in Mopeka integration, fresh water via an E-Waterlevel Bluetooth sensor read by an ESP32 with [esphome-ewaterlevel](https://github.com/Fabian-Schmidt/esphome-ewaterlevel), taps via a Zigbee switch. Not tested yet: a real tilt sensor (levelling was checked with simulated values).
 
