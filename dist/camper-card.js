@@ -1,11 +1,11 @@
-/*! Camper Card 0.6.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
+/*! Camper Card 0.7.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
 (() => {
 'use strict';
 
 // ---- i18n.js ----
 const STRINGS = {
   de: {
-    overview: 'Übersicht', level: 'Ausrichten', battery: 'Batterie', power: 'Leistung', solar: 'Solar', fresh: 'Frischwasser', grey: 'Grauwasser', gas: 'Gas',
+    overview: 'Übersicht', level: 'Ausrichten', dep: 'Abfahrt', battery: 'Batterie', power: 'Leistung', solar: 'Solar', fresh: 'Frischwasser', grey: 'Grauwasser', gas: 'Gas',
     tempIn: 'Innen', tempFridge: 'Kühlschrank', pump: 'Wasserpumpe', lightIn: 'Licht innen', lightOut: 'Licht außen', charger: 'Ladegerät',
     offline: 'offline', on: 'an', off: 'aus', charging: 'lädt', discharging: 'entlädt', idle: 'Ruhe', tankLow: 'Tank fast leer',
     shortFresh: 'Frisch', shortGrey: 'Grau', approx: 'Allgemeiner Umriss, Annäherung', exag: 'Neigung überhöht', side: 'seitlich', long: 'längs',
@@ -24,12 +24,28 @@ const STRINGS = {
     sideView: 'Seitenansicht',
     tempOut: 'Außen', tempFreezer: 'Gefrierfach', humIn: 'Luftfeuchte', humHigh: 'zu feucht', airOut: 'lüften', frost: 'Frostgefahr',
     tooWarm: 'zu warm', today: 'heute {}', tooLow: 'zu niedrig', tooHigh: 'zu hoch', below: 'unter {}', above: 'über {}',
+    dpReady: 'Alle Punkte erledigt', dpOpen1: 'Noch 1 Punkt offen', dpOpen: 'Noch {} Punkte offen', dpCount: '{} von {n} erledigt',
+    dpAuto: 'Von der Karte geprüft', dpHand: 'Selbst abhaken', dpSelf: 'bitte selbst prüfen', dpReset: 'Haken zurücksetzen',
+    dpNote: 'Haken gelten 12 Stunden und nur auf diesem Gerät. Die Liste ersetzt nicht den Rundgang ums Fahrzeug.',
+    dpEmpty: 'Noch keine Punkte ausgewählt. Das geht im Karten-Editor unter „Abfahrtskontrolle“.',
+    dpS_lockers: 'Schränke und Kühlschrank verriegelt', dpS_windows: 'Fenster und Dachluken zu', dpS_roof: 'Aufstelldach verriegelt', dpS_gas: 'Gasflasche zu',
+    dpS_shore: 'Landstrom abgesteckt', dpS_awning: 'Vorzelt oder Markise eingepackt', dpS_step: 'Trittstufe eingefahren', dpS_steadies: 'Stützen hochgedreht',
+    dpS_chocks: 'Keile weggeräumt', dpS_jockey: 'Bugrad oben und fest', dpS_hitch: 'Kupplung eingerastet, Abreißseil dran',
+    dpS_plug: 'Stecker zum Auto dran, Lichter geprüft', dpS_handbrake: 'Handbremse gelöst',
     chkSensor: 'Sensor prüfen', badPower: 'Leistungssensor liefert {} statt W', badShort: '{} statt W', badEnergy: 'Ertragssensor liefert {} statt kWh',
     runLeft: 'reicht ca. {}', runFull: 'voll in ca. {}', uMin: 'Min.', uH: 'Std.', uDays: 'Tage', over30: 'über 30 Tage',
     ed_name: 'Name', ed_vehicle: 'Fahrzeugtyp', ed_outline: 'Umriss', ed_offline: 'Zugewiesen, aber offline', ed_language: 'Sprache',
     ed_order_title: 'Reihenfolge der Schalter', ed_order_hint: 'Mit den Pfeilen verschieben. In dieser Reihenfolge stehen sie auf der Karte.', ed_up: 'Nach oben', ed_down: 'Nach unten',
-    ed_show: 'Anzeige', ed_show_all: 'Übersicht und Ausrichten (umschaltbar)', ed_show_overview: 'Nur Übersicht', ed_show_leveling: 'Nur Ausrichten',
-    ed_show_help: 'Für zwei getrennte Karten: eine Karte mit „Nur Übersicht“ und eine mit „Nur Ausrichten“ anlegen.',
+    ed_show: 'Anzeige', ed_show_all: 'Alle Ansichten (umschaltbar)', ed_show_overview: 'Nur Übersicht', ed_show_leveling: 'Nur Ausrichten', ed_show_departure: 'Nur Abfahrt',
+    ed_show_help: 'Für getrennte Karten: die Karte mehrmals anlegen, zum Beispiel eine mit „Nur Übersicht“ und eine mit „Nur Ausrichten“.',
+    ed_g_departure: 'Abfahrtskontrolle', ed_dp_on: 'Abfahrtskontrolle anzeigen', ed_dp_on_help: 'Eigene Ansicht „Abfahrt“ mit allem, was vor dem Losfahren zu prüfen ist. Sie zeigt nur an und schaltet nichts.',
+    ed_dp_standard: 'Punkte zum Abhaken', ed_dp_standard_help: 'Diese Punkte hakst du selbst ab.',
+    ed_dp_auto: 'Pumpe, Licht und Ladegerät mitprüfen', ed_dp_auto_help: 'Nimmt die Geräte, die der Karte schon zugewiesen sind. Sie gelten als erledigt, wenn sie aus sind.',
+    ed_dp: 'Eigener Punkt', ed_dp_name: 'Text', ed_dp_entity: 'Sensor (optional)', ed_dp_state: 'erledigt bei Zustand', ed_dp_min: 'erledigt ab', ed_dp_max: 'erledigt bis',
+    ed_dp1_name_help: 'Zum Beispiel „Fahrräder gesichert“. Ohne Sensor hakst du den Punkt selbst ab.',
+    ed_dp1_help: 'Mit Sensor prüft die Karte den Punkt. Kontakte gelten als erledigt, wenn sie zu sind, Schalter und Lichter, wenn sie aus sind.',
+    ed_dp_state_help: 'Nur nötig, wenn etwas anderes als zu oder aus gelten soll. Zum Beispiel on oder der Text, den Home Assistant anzeigt.',
+    ed_order_dp_title: 'Reihenfolge der eigenen Punkte',
     ed_offline_grey: 'Grau mit „offline“ anzeigen', ed_offline_hide: 'Ausblenden', ed_lang_auto: 'Wie Home Assistant',
     ed_battery: 'Batterie: Ladestand', ed_battery_power: 'Batterie: Leistung (BMS)', ed_solar: 'Solarleistung', ed_solar2: 'Solarleistung: zweite Quelle', ed_charger: 'Ladegerät: Schalter',
     ed_charger_power: 'Ladegerät: Leistung (Zwischenstecker)', ed_charger_min_power: 'Ladegerät lädt ab (W)', ed_charger_toggle: 'Ladegerät in der Karte schaltbar',
@@ -73,7 +89,7 @@ const STRINGS = {
     ed_solar2_help: 'Zum Beispiel ein zweiter Laderegler für eine Solartasche. Die Kachel zeigt dann die Summe und beide Werte, die Summe zählt für die Ladequelle.',
   },
   en: {
-    overview: 'Overview', level: 'Levelling', battery: 'Battery', power: 'Power', solar: 'Solar', fresh: 'Fresh water', grey: 'Grey water', gas: 'Gas',
+    overview: 'Overview', level: 'Levelling', dep: 'Departure', battery: 'Battery', power: 'Power', solar: 'Solar', fresh: 'Fresh water', grey: 'Grey water', gas: 'Gas',
     tempIn: 'Inside', tempFridge: 'Fridge', pump: 'Water pump', lightIn: 'Inside light', lightOut: 'Outside light', charger: 'Charger',
     offline: 'offline', on: 'on', off: 'off', charging: 'charging', discharging: 'discharging', idle: 'idle', tankLow: 'Tank almost empty',
     shortFresh: 'Fresh', shortGrey: 'Grey', approx: 'Generic outline, approximation', exag: 'tilt exaggerated', side: 'side', long: 'length',
@@ -92,12 +108,28 @@ const STRINGS = {
     sideView: 'Side view',
     tempOut: 'Outside', tempFreezer: 'Freezer', humIn: 'Humidity', humHigh: 'too humid', airOut: 'ventilate', frost: 'Frost risk',
     tooWarm: 'too warm', today: 'today {}', tooLow: 'too low', tooHigh: 'too high', below: 'below {}', above: 'above {}',
+    dpReady: 'All points done', dpOpen1: '1 point still open', dpOpen: '{} points still open', dpCount: '{} of {n} done',
+    dpAuto: 'Checked by the card', dpHand: 'Tick off yourself', dpSelf: 'please check yourself', dpReset: 'Reset ticks',
+    dpNote: 'Ticks last 12 hours and only on this device. The list does not replace the walk around the vehicle.',
+    dpEmpty: 'No points selected yet. You can do that in the card editor under “Departure check”.',
+    dpS_lockers: 'Cupboards and fridge locked', dpS_windows: 'Windows and roof hatches closed', dpS_roof: 'Pop-up roof locked', dpS_gas: 'Gas bottle closed',
+    dpS_shore: 'Shore power unplugged', dpS_awning: 'Awning packed away', dpS_step: 'Entrance step retracted', dpS_steadies: 'Steadies wound up',
+    dpS_chocks: 'Chocks removed', dpS_jockey: 'Jockey wheel up and locked', dpS_hitch: 'Hitch locked, breakaway cable attached',
+    dpS_plug: 'Plug to the car connected, lights checked', dpS_handbrake: 'Handbrake released',
     chkSensor: 'check sensor', badPower: 'power sensor reports {} instead of W', badShort: '{} instead of W', badEnergy: 'yield sensor reports {} instead of kWh',
     runLeft: 'lasts approx. {}', runFull: 'full in approx. {}', uMin: 'min', uH: 'h', uDays: 'days', over30: 'over 30 days',
     ed_name: 'Name', ed_vehicle: 'Vehicle type', ed_outline: 'Outline', ed_offline: 'Assigned but offline', ed_language: 'Language',
     ed_order_title: 'Order of your switches', ed_order_hint: 'Move them with the arrows. The card shows them in this order.', ed_up: 'Move up', ed_down: 'Move down',
-    ed_show: 'Show', ed_show_all: 'Overview and levelling (switchable)', ed_show_overview: 'Overview only', ed_show_leveling: 'Levelling only',
-    ed_show_help: 'For two separate cards, add one card with “Overview only” and one with “Levelling only”.',
+    ed_show: 'Show', ed_show_all: 'All views (switchable)', ed_show_overview: 'Overview only', ed_show_leveling: 'Levelling only', ed_show_departure: 'Departure only',
+    ed_show_help: 'For separate cards, add the card several times, for example one with “Overview only” and one with “Levelling only”.',
+    ed_g_departure: 'Departure check', ed_dp_on: 'Show the departure check', ed_dp_on_help: 'A view of its own with everything to check before you drive off. It only displays and never switches anything.',
+    ed_dp_standard: 'Points to tick off', ed_dp_standard_help: 'You tick these points off yourself.',
+    ed_dp_auto: 'Also check pump, lights and charger', ed_dp_auto_help: 'Uses the devices already assigned to the card. They count as done when they are off.',
+    ed_dp: 'Your point', ed_dp_name: 'Text', ed_dp_entity: 'Sensor (optional)', ed_dp_state: 'done in state', ed_dp_min: 'done from', ed_dp_max: 'done up to',
+    ed_dp1_name_help: 'For example “Bikes secured”. Without a sensor you tick the point off yourself.',
+    ed_dp1_help: 'With a sensor the card checks the point. Contacts count as done when closed, switches and lights when off.',
+    ed_dp_state_help: 'Only needed if something other than closed or off should count. For example on, or the text Home Assistant shows.',
+    ed_order_dp_title: 'Order of your points',
     ed_offline_grey: 'Show grey with “offline”', ed_offline_hide: 'Hide', ed_lang_auto: 'Like Home Assistant',
     ed_battery: 'Battery: state of charge', ed_battery_power: 'Battery: power (BMS)', ed_solar: 'Solar power', ed_solar2: 'Solar power: second source', ed_charger: 'Charger: switch',
     ed_charger_power: 'Charger: power (smart plug)', ed_charger_min_power: 'Charger counts as charging from (W)', ed_charger_toggle: 'Charger can be switched in the card',
@@ -407,6 +439,34 @@ function alarmCall(entity, action, mode, code) {
   return ['alarm_control_panel', `alarm_arm_${mode}`, { entity_id: entity, ...c }];
 }
 
+// ---- departure.js ----
+const ALL = ['caravan', 'motorhome', 'van'];
+const DEP_POINTS = [
+  ['lockers', ALL], ['windows', ALL], ['roof', ['van_popup']], ['gas', ALL], ['shore', ALL], ['awning', ALL], ['step', ['motorhome', 'van']],
+  ['steadies', ['caravan']], ['chocks', ALL], ['jockey', ['caravan']], ['hitch', ['caravan']], ['plug', ['caravan']], ['handbrake', ['caravan']],
+];
+const DEP_IDS = DEP_POINTS.map(([id]) => id);
+const depDefaults = (vehicle, outline) => DEP_POINTS.filter(([, f]) => f.includes(vehicle) || f.includes(outline)).map(([id]) => id);
+
+const READY = { binary_sensor: 'off', switch: 'off', light: 'off', input_boolean: 'off', fan: 'off', cover: 'closed', valve: 'closed', lock: 'locked' };
+
+function depCheck(item, s, shown) {
+  if (!s || s.state === 'unavailable' || s.state === 'unknown') return 'unknown';
+  const low = (x) => String(x).trim().toLowerCase();
+  if (item.state !== null) return low(s.state) === low(item.state) || (shown !== undefined && low(shown) === low(item.state)) ? 'ok' : 'open';
+  if (item.min !== null || item.max !== null) { const n = numState(s.state); return n === null ? 'unknown' : limitOf(n, item.min, item.max) ? 'open' : 'ok'; }
+  if (s.attributes && s.attributes.device_class === 'connectivity') return 'unknown';
+  const want = READY[item.entity.split('.')[0]];
+  return want ? (s.state === want ? 'ok' : 'open') : 'unknown';
+}
+
+const TICK_MS = 12 * 3600 * 1000;
+function pruneTicks(ticks, now) {
+  const out = {};
+  if (ticks && typeof ticks === 'object' && !Array.isArray(ticks)) for (const [k, ts] of Object.entries(ticks)) if (Number.isFinite(ts) && now - ts < TICK_MS && now - ts > -60000) out[k] = ts;
+  return out;
+}
+
 // ---- config.js ----
 const ENTITY_KEYS = {
   battery: 'battery', battery_power: 'power', solar: 'solar', solar2: 'solar2',
@@ -422,6 +482,7 @@ const NAME_KEYS = ['battery', 'solar', 'solar2', 'charger', 'fresh', 'grey', 'ga
   'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'alarm'];
 const MAX_SWITCHES = 6;
 const MAX_SENSORS = 6;
+const MAX_DEPARTURE = 10;
 const MAX_NAME = 40;
 
 const cfgNum = (x, d) => { const n = typeof x === 'number' ? x : typeof x === 'string' && x.trim() ? Number(x) : NaN; return Number.isFinite(n) ? n : d; };
@@ -433,6 +494,20 @@ function parseSteps(s) {
   else if (typeof s === 'number') arr = [s];
   else if (typeof s === 'string') arr = s.split(/[;,\s]+/);
   return arr.map(Number).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+}
+
+function normalizeDeparture(raw, vehicle, outline, forced) {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  if (!forced && raw !== true && (raw !== o || o.enabled === false)) return null;
+  const str = (x, max) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : null);
+  const items = (Array.isArray(o.items) ? o.items : []).map((s) => {
+    const p = typeof s === 'string' ? (/^[a-z_]+\.[a-z0-9_]+$/.test(s.trim()) ? { entity: s } : { name: s }) : (s && typeof s === 'object' ? s : {});
+    const entity = typeof p.entity === 'string' && p.entity.includes('.') ? p.entity.trim() : null, name = str(p.name, 60);
+    if (!entity) return name ? { entity: null, name, state: null, min: null, max: null } : null;
+    const state = typeof p.state === 'boolean' ? (p.state ? 'on' : 'off') : str(typeof p.state === 'number' ? String(p.state) : p.state, 60);
+    return { entity, name, state, min: cfgNum(p.min, null), max: cfgNum(p.max, null) };
+  }).filter(Boolean).slice(0, MAX_DEPARTURE);
+  return { auto: o.auto !== false, standard: Array.isArray(o.standard) ? DEP_IDS.filter((id) => o.standard.includes(id)) : depDefaults(vehicle, outline), items };
 }
 
 function normalizeConfig(raw) {
@@ -468,7 +543,8 @@ function normalizeConfig(raw) {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : null,
     vehicle, outline,
     offline: raw.offline === 'hide' ? 'hide' : 'grey',
-    show: raw.show === 'overview' || raw.show === 'leveling' ? raw.show : 'all',
+    show: ['overview', 'leveling', 'departure'].includes(raw.show) ? raw.show : 'all',
+    departure: normalizeDeparture(raw.departure, vehicle, outline, raw.show === 'departure'),
     language: raw.language === 'de' || raw.language === 'en' ? raw.language : 'auto',
     pump_name: pumpName,
     names,
@@ -501,7 +577,7 @@ function normalizeConfig(raw) {
 }
 
 // ---- card.js ----
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 const EX = 2.5, MAXA = 7, BUB = 20, HOLD_MS = 900;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -958,6 +1034,11 @@ function tilesHTML() {
 }
 const OWN_ICON = { temperature: 'temp', humidity: 'hum', moisture: 'hum', battery: 'battery', voltage: 'battery', water: 'drop', volume_storage: 'drop', power: 'plug', current: 'plug', energy: 'plug', gas: 'gas',
   door: 'door', window: 'door', opening: 'door', garage_door: 'door' };
+function limTxt(lim, w, unit) {
+  if (!lim) return '';
+  const low = lim === 'low', v = low ? w.min : w.max;
+  return `${t(low ? 'tooLow' : 'tooHigh')} <span class="nw">(${t(low ? 'below' : 'above').replace('{}', `${nf(v, decimalsOf(v))}${unit ? NB + esc(unit) : ''}`)})</span>`;
+}
 function ownTile(w, i) {
   const k = 'own' + i, s = C.hass.states[w.entity], a = (s && s.attributes) || {};
   const icon = w.icon || a.icon, own = OWN_ICON[a.device_class] || 'gauge';
@@ -967,8 +1048,7 @@ function ownTile(w, i) {
   const n = numState(s.state);
   if (n === null) return tile(k, ico, 'var(--c-sw)', label, `<span class="tx">${esc(C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state)}</span>`, '');
   const reg = C.hass.entities && C.hass.entities[w.entity], d = decimalsOf(s.state, reg && reg.display_precision), unit = a.unit_of_measurement || '';
-  const lim = limitOf(n, w.min, w.max), lv = lim === 'low' ? w.min : w.max;
-  const sub = lim ? `${t(lim === 'low' ? 'tooLow' : 'tooHigh')} <span class="nw">(${t(lim === 'low' ? 'below' : 'above').replace('{}', `${nf(lv, decimalsOf(lv))}${unit ? NB + esc(unit) : ''}`)})</span>` : '';
+  const lim = limitOf(n, w.min, w.max), sub = limTxt(lim, w, unit);
   const c = lim ? 'var(--c-warn)' : 'var(--c-sw)';
   return tile(k, ico, c, label, nf(n, d), unit, unit === '%' && a.device_class !== 'humidity' ? barOf(n, c) : '', sub, true);
 }
@@ -1148,6 +1228,67 @@ function stepsHTML(res) {
   }
   return li.length ? `<ol class="steps">${li.join('')}</ol>` : '';
 }
+const tickMem = new Map();
+let tickLs = true;
+const tickKey = (cfg) => `camper-card:departure:${cfg.vehicle}:${cfg.name || ''}`;
+function readTicks(key) {
+  let r = tickMem.get(key);
+  if (tickLs) { try { r = JSON.parse(localStorage.getItem(key)); } catch (e) { if (!(e instanceof SyntaxError)) tickLs = false; } }
+  return pruneTicks(r, Date.now());
+}
+function writeTicks(key, ticks) {
+  tickMem.set(key, ticks);
+  if (tickLs) { try { if (Object.keys(ticks).length) localStorage.setItem(key, JSON.stringify(ticks)); else localStorage.removeItem(key); } catch (e) { tickLs = false; } }
+  window.dispatchEvent(new CustomEvent('camper-card-ticks'));
+}
+function stateTxt(s) {
+  const n = numState(s.state), u = s.attributes && s.attributes.unit_of_measurement;
+  if (n !== null) return `${nf(n, decimalsOf(s.state))}${u ? NB + u : ''}`;
+  return C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state;
+}
+function depRows() {
+  const D = C.cfg.departure, E = C.cfg.entities, own = new Set(D.items.map((i) => i.entity)), rows = [];
+  if (D.auto) {
+    for (const ck of ['pump', 'light_inside', 'light_outside']) {
+      const k = ENTITY_KEYS[ck], r = C.raw[k];
+      if (!E[ck] || own.has(E[ck])) continue;
+      rows.push({ id: 'ent:' + E[ck], mi: E[ck], label: nameOf(k), res: r !== 'ok' ? 'unknown' : val(k) ? 'open' : 'ok', sub: r !== 'ok' ? '' : t(val(k) ? 'on' : 'off') });
+    }
+    const ids = [E.charger, E.charger_power].filter(Boolean);
+    if (ids.length && !ids.some((x) => own.has(x))) {
+      const on = (C.raw.charger === 'ok' && val('charger')) || (C.raw.chargerPower === 'ok' && val('chargerPower') >= Math.max(1, C.cfg.charger_min_power));
+      const all = (!E.charger || C.raw.charger === 'ok') && (!E.charger_power || C.raw.chargerPower === 'ok');
+      rows.push({ id: 'ent:' + ids[0], mi: ids[0], label: nameOf('charger'), res: on ? 'open' : all ? 'ok' : 'unknown', sub: on ? t('on') : all ? t('off') : C.raw.chargerPower === 'bad' ? badTxt('chargerPower') : '' });
+    }
+  }
+  for (const w of D.items) {
+    if (!w.entity) continue;
+    const s = C.hass.states[w.entity], a = (s && s.attributes) || {}, off = isOff(s), txt = off ? '' : stateTxt(s), res = depCheck(w, s, txt);
+    const lim = !off && res === 'open' && w.state === null && numState(s.state) !== null ? limTxt(limitOf(+s.state, w.min, w.max), w, a.unit_of_measurement || '') : '';
+    rows.push({ id: 'ent:' + w.entity, mi: w.entity, label: esc(w.name || a.friendly_name || w.entity), res, off, sub: [esc(txt), lim].filter(Boolean).join(' · ') });
+  }
+  for (const r of rows) if (r.res === 'unknown') r.sub = [r.sub || t('offline'), t('dpSelf')].join(' · ');
+  for (const id of D.standard) rows.push({ id: 'std:' + id, label: t('dpS_' + id), res: 'hand' });
+  for (const w of D.items) if (!w.entity) rows.push({ id: 'own:' + w.name, label: esc(w.name), res: 'hand' });
+  return rows;
+}
+function depHTML(rows) {
+  const can = (r) => r.res === 'hand' || r.res === 'unknown', done = (r) => r.res === 'ok' || (can(r) && !!C.ticks[r.id]);
+  const n = rows.length, open = rows.filter((r) => !done(r)).length;
+  if (!n) return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:var(--secondary-text-color)">${ic('warn', 22)}<div>${t('dpEmpty')}</div></div></div>`;
+  const row = (r, i) => {
+    const d = done(r), body = `<span class="dp-m">${d ? ic('check', 16) : r.res === 'open' ? ic('warn', 16) : ''}</span><span class="dp-t">${r.label}${r.sub ? `<small>${r.sub}</small>` : ''}</span>`;
+    const cls = `dp-r ${d ? 'ok' : r.res === 'open' ? 'open' : 'todo'}`;
+    return can(r) ? `<button class="${cls}" role="checkbox" aria-checked="${d}" data-a="tick" data-i="${i}" data-fid="dp${i}">${body}</button>`
+      : `<div class="${cls}" data-fid="dp${i}" data-mi="${esc(r.mi)}" role="button" tabindex="0">${body}</div>`;
+  };
+  const part = (title, f) => { const h = rows.map((r, i) => (f(r) ? row(r, i) : '')).join(''); return h ? `<div class="dp-g"><h4>${title}</h4><div class="dp-l">${h}</div></div>` : ''; };
+  const head = open ? (open === 1 ? t('dpOpen1') : t('dpOpen').replace('{}', open)) : t('dpReady');
+  return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:${open ? 'var(--c-warn)' : 'var(--c-ok)'}" role="status">${ic(open ? 'warn' : 'check', 22)}<div>${head}<small>${t('dpCount').replace('{}', n - open).replace('{n}', n)}</small></div></div>
+    ${part(t('dpAuto'), (r) => r.res !== 'hand')}${part(t('dpHand'), (r) => r.res === 'hand')}
+    ${Object.keys(C.ticks).length ? `<div class="al-b"><button class="ab" data-a="untick" data-fid="dp-reset">${t('dpReset')}</button></div>` : ''}
+    <div class="lv-note">${t('dpNote')}</div></div>`;
+}
 function levelHTML(T) {
   if (T.state === 'none' && !C.cfg.entities.pitch && !C.cfg.entities.roll) return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:var(--secondary-text-color)">${ic('warn', 22)}<div>${t('noTilt')}</div></div></div>`;
   if (T.state !== 'ok') return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:var(--secondary-text-color)">${ic('warn', 22)}<div>${t('tiltOff')}<small>${t('tiltOffSub')}</small></div></div></div>`;
@@ -1199,6 +1340,7 @@ button{font:inherit;color:inherit}
 .seg{display:inline-flex;background:var(--seg-bg);border-radius:10px;padding:2px;gap:2px;flex:none}
 .seg button{appearance:none;border:0;background:transparent;border-radius:8px;padding:5px 11px;font-size:12.5px;cursor:pointer;color:var(--secondary-text-color);white-space:nowrap}
 .seg button.on{background:var(--seg-on);color:var(--primary-text-color);box-shadow:0 1px 2px rgba(0,0,0,.14);font-weight:500}
+@container card (max-width:399px){.cc-head{flex-wrap:wrap}.seg button{padding:5px 8px;font-size:12px}}
 .hero{position:relative;margin:0 8px;border-radius:12px;background:linear-gradient(var(--scene-top),var(--scene-bottom));overflow:hidden}
 .hero-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px 0}
 .ht-l{display:flex;gap:12px;align-items:center;min-width:0}
@@ -1276,6 +1418,20 @@ svg:not([data-small]) .only-small{display:none}
 .steps .val{font-size:17px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
 .steps li.over{border-color:color-mix(in srgb,var(--c-bat-low) 60%,transparent)}
 .steps li.over .val{color:var(--c-bat-low)}
+.dp-g h4{margin:4px 4px 6px;font-size:12px;font-weight:500;color:var(--secondary-text-color)}
+.dp-l{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+@container card (min-width:560px){.dp-l{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.dp-r{appearance:none;background:transparent;font:inherit;color:inherit;text-align:left;width:100%;min-height:46px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:11px;align-items:center;padding:7px 11px;border:1px solid var(--divider-color);border-radius:12px;cursor:pointer}
+.dp-r:hover{background:color-mix(in srgb,var(--secondary-text-color) 7%,transparent)}
+.dp-m{width:26px;height:26px;border-radius:50%;display:grid;place-items:center}
+.dp-r[role="checkbox"] .dp-m{border-radius:8px;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--secondary-text-color) 60%,transparent)}
+.dp-r.ok .dp-m{color:var(--c-ok);background:color-mix(in srgb,var(--c-ok) 18%,transparent)}
+.dp-r[role="checkbox"].ok .dp-m{background:var(--c-ok);color:var(--card-background-color,#fff);box-shadow:none}
+.dp-r.open{border-color:color-mix(in srgb,var(--c-warn) 50%,transparent)}
+.dp-r.open .dp-m{color:var(--c-warn);background:color-mix(in srgb,var(--c-warn) 16%,transparent)}
+.dp-t{font-size:14px;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.dp-t small{display:block;font-size:12px;color:var(--secondary-text-color)}
+.dp-r.open small{color:var(--c-warn)}
 .lv-note{font-size:12px;color:var(--secondary-text-color);padding:2px 4px;line-height:1.35}
 .al{--c:var(--secondary-text-color);margin:8px 8px 0;padding:9px 11px;border:1px solid var(--divider-color);border-radius:12px;display:grid;gap:8px}
 .al-h{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:10px;align-items:center;min-width:0}
@@ -1357,6 +1513,10 @@ class CamperCard extends HTMLElement {
   getCardSize() { return 7; }
   getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
   connectedCallback() {
+    if (!this._tkH) {
+      this._tkH = (e) => { if (e && e.key && !e.key.startsWith('camper-card:departure:')) return; if (this._config && this._config.departure) { if (this._busy()) this._pend = true; else this._render(); } };
+      window.addEventListener('storage', this._tkH); window.addEventListener('camper-card-ticks', this._tkH);
+    }
     if (!this._ro && typeof ResizeObserver === 'function') { this._ro = new ResizeObserver(() => this._fit()); this._ro.observe(this); }
     this._render();
   }
@@ -1364,6 +1524,8 @@ class CamperCard extends HTMLElement {
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = null; }
     clearInterval(this._cdT); this._cdT = null;
+    clearTimeout(this._tkT); this._tkT = null;
+    if (this._tkH) { window.removeEventListener('storage', this._tkH); window.removeEventListener('camper-card-ticks', this._tkH); this._tkH = null; }
     if (this._press) { clearTimeout(this._press.t); this._press = null; }
   }
   _signature() {
@@ -1372,8 +1534,8 @@ class CamperCard extends HTMLElement {
     for (const id of Object.values(c.entities)) { const s = h.states[id]; parts.push(s ? `${s.state}|${(s.attributes && s.attributes.unit_of_measurement) || ''}` : '-'); }
     const al = c.entities.alarm && h.states[c.entities.alarm];
     if (al) { const a = al.attributes || {}; parts.push(JSON.stringify([a.open_sensors, a.bypassed_sensors, a.delay, a.changed_by, a.code_format, a.code_arm_required, a.supported_features, al.last_changed])); }
-    for (const w of [...c.switches, ...c.sensors]) {
-      const s = h.states[w.entity], a = (s && s.attributes) || {};
+    for (const w of [...c.switches, ...c.sensors, ...(c.departure ? c.departure.items : [])]) {
+      const s = w.entity && h.states[w.entity], a = (s && s.attributes) || {};
       parts.push(s ? `${s.state}|${a.friendly_name}|${a.icon}|${a.unit_of_measurement}` : '-');
     }
     return parts.join(';');
@@ -1389,18 +1551,25 @@ class CamperCard extends HTMLElement {
     try {
       this.toggleAttribute('dark', !!(hass.themes && hass.themes.darkMode));
       const T = tilt();
-      const only = cfg.show === 'all' ? null : cfg.show;
-      if (only) this._ui.view = only === 'leveling' ? 'level' : 'overview';
-      else if (!cfg.entities.pitch && !cfg.entities.roll) this._ui.view = 'overview';
+      const only = { overview: 'overview', leveling: 'level', departure: 'dep' }[cfg.show] || null, ui = this._ui;
+      if (only) ui.view = only;
+      else if ((ui.view === 'level' && !cfg.entities.pitch && !cfg.entities.roll) || (ui.view === 'dep' && !cfg.departure)) ui.view = 'overview';
       this._target = { p: T.pitch, r: T.roll };
       if (this._first) { this._anim.p = T.pitch; this._anim.r = T.roll; this._first = false; }
       const ae = this.shadowRoot.activeElement, fid = ae && ae.dataset ? ae.dataset.fid : null;
       const tileId = ae && ae.dataset ? ae.dataset.tile : null;
       const name = cfg.name || TYPE_NAME[cfg.vehicle][C.lang];
-      const v = !only && T.state === 'none' ? 'overview' : this._ui.view;
-      const seg = !only && T.state !== 'none' ? `<div class="seg" role="tablist"><button role="tab" aria-selected="${v === 'overview'}" class="${v === 'overview' ? 'on' : ''}" data-a="view" data-v="overview" data-fid="v1">${t('overview')}</button><button role="tab" aria-selected="${v === 'level'}" class="${v === 'level' ? 'on' : ''}" data-a="view" data-v="level" data-fid="v2">${t('level')}</button></div>` : '';
+      const v = !only && ui.view === 'level' && T.state === 'none' ? 'overview' : ui.view;
+      const tabs = only ? [] : [['overview', 'v1', true], ['level', 'v2', T.state !== 'none'], ['dep', 'v3', !!cfg.departure]].filter((x) => x[2]);
+      const seg = tabs.length > 1 ? `<div class="seg" role="tablist">${tabs.map(([k, f]) => `<button role="tab" aria-selected="${v === k}" class="${v === k ? 'on' : ''}" data-a="view" data-v="${k}" data-fid="${f}">${t(k)}</button>`).join('')}</div>` : '';
+      this._dep = null; clearTimeout(this._tkT); this._tkT = null;
+      if (v === 'dep') {
+        C.ticks = readTicks(tickKey(cfg)); this._dep = depRows();
+        const ts = Object.values(C.ticks);
+        if (ts.length && this.isConnected) this._tkT = setTimeout(() => this._tkH && this._tkH(), Math.max(1000, Math.min(...ts) + TICK_MS - Date.now() + 500));
+      }
       const tpl = document.createElement('template');
-      tpl.innerHTML = `<div class="cc-head"><div class="cc-name">${esc(name)}</div>${seg}</div>${v === 'level' ? levelHTML(T) : overviewHTML(T, !only)}`;
+      tpl.innerHTML = `<div class="cc-head"><div class="cc-name">${esc(name)}</div>${seg}</div>${v === 'level' ? levelHTML(T) : v === 'dep' ? depHTML(this._dep) : overviewHTML(T, !only)}`;
       morph(this._root, tpl.content);
       if (code) { const n = this._root.querySelector('[data-code]'); if (n && !n.value) n.value = code; }
       if (ae && !ae.isConnected) {
@@ -1468,6 +1637,11 @@ class CamperCard extends HTMLElement {
     const el = e.target.closest && e.target.closest('[data-a],[data-mi]');
     if (!el) return;
     if (el.dataset.a === 'view') { this._ui.view = el.dataset.v; this._render(); return; }
+    if (el.dataset.a === 'tick' || el.dataset.a === 'untick') {
+      const key = tickKey(this._config), tk = el.dataset.a === 'tick' ? readTicks(key) : {}, r = this._dep && this._dep[+el.dataset.i];
+      if (el.dataset.a === 'tick') { if (!r) return; if (tk[r.id]) delete tk[r.id]; else tk[r.id] = Date.now(); }
+      writeTicks(key, tk); this._render(); return;
+    }
     if (el.dataset.a === 'al') { this._alarm(el.dataset.act, el.dataset.m); return; }
     if (el.dataset.a === 'toggle') {
       const sw = el.dataset.sw !== undefined ? this._config.switches[+el.dataset.sw] : null;
@@ -1527,6 +1701,25 @@ const SLOTS = Array.from({ length: MAX_SWITCHES }, (_, i) => i + 1);
 const SN_SLOTS = Array.from({ length: MAX_SENSORS }, (_, i) => i + 1);
 const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
 
+const DP_SLOTS = Array.from({ length: MAX_DEPARTURE }, (_, i) => i + 1);
+const DP_PROPS = ['name', 'state', 'min', 'max'];
+const depObj = (cfg) => (cfg.departure && typeof cfg.departure === 'object' ? cfg.departure : {});
+const depOf = (cfg) => normalizeConfig({ ...cfg, departure: { ...depObj(cfg), enabled: true } }).departure;
+function departureOut(data, prev) {
+  const b = {}, items = [], def = depOf({ ...(prev || {}), departure: true }).standard;
+  if (Array.isArray(data.dp_standard)) { const l = DEP_IDS.filter((id) => data.dp_standard.includes(id)); if (l.join() !== def.join()) b.standard = l; }
+  if (data.dp_auto === false) b.auto = false;
+  for (const i of DP_SLOTS) {
+    const o = {}, e = data['dp' + i];
+    if (!empty(e)) o.entity = e;
+    for (const q of e ? DP_PROPS : ['name']) { const v = data[`dp${i}_${q}`], w = typeof v === 'string' ? v.trim() : v; if (!empty(w)) o[q] = w; }
+    if (Object.keys(o).length) items.push(o);
+  }
+  if (items.length) b.items = items;
+  const any = Object.keys(b).length > 0;
+  return data.dp_on ? (any ? b : true) : any ? { enabled: false, ...b } : undefined;
+}
+
 function flattenConfig(cfg) {
   const d = {};
   for (const k of TOP_FIELDS) if (!empty(cfg[k])) d[k] = cfg[k];
@@ -1542,9 +1735,15 @@ function flattenConfig(cfg) {
     d[p + (i + 1)] = o.entity;
     for (const q of props) if (!empty(o[q])) d[`${p}${i + 1}_${q}`] = o[q];
   });
+  d.dp_on = !!normalizeConfig(cfg).departure;
+  if (d.dp_on || Object.keys(depObj(cfg)).length) {
+    const D = depOf(cfg);
+    d.dp_auto = D.auto; d.dp_standard = D.standard;
+    D.items.forEach((o, i) => { if (o.entity) d['dp' + (i + 1)] = o.entity; for (const q of DP_PROPS) if (!empty(o[q])) d[`dp${i + 1}_${q}`] = o[q]; });
+  }
   return d;
 }
-const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'pump_name', 'frost_warning', 'alarm_controls']);
+const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'departure', 'pump_name', 'frost_warning', 'alarm_controls']);
 function unflattenConfig(data, prev) {
   const out = { type: (prev && prev.type) || 'custom:camper-card' };
   if (prev) for (const k of Object.keys(prev)) if (!OWN.has(k)) out[k] = prev[k];
@@ -1568,15 +1767,19 @@ function unflattenConfig(data, prev) {
     }
     if (l.length) out[key] = l;
   }
+  const dep = departureOut(data, prev);
+  if (dep !== undefined) out.departure = dep;
   return out;
 }
 
+const listOf = (norm, key) => (key === 'departure' ? (norm.departure ? norm.departure.items : []) : norm[key]);
 function moveItem(cfg, key, i, d) {
-  const l = normalizeConfig(cfg)[key].map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => !empty(v))));
+  const l = listOf(normalizeConfig(cfg), key).map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => !empty(v))));
   const j = i + d;
   if (!l[i] || !l[j]) return cfg;
   [l[i], l[j]] = [l[j], l[i]];
-  return { ...JSON.parse(JSON.stringify(cfg)), [key]: l };
+  const c = JSON.parse(JSON.stringify(cfg));
+  return { ...c, [key]: key === 'departure' ? { ...depObj(c), items: l } : l };
 }
 const moveSwitch = (cfg, i, d) => moveItem(cfg, 'switches', i, d);
 
@@ -1624,7 +1827,7 @@ class CamperCardEditor extends EditorBase {
       .ord span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .zero .ord button{padding:4px 12px}
       .warn{padding:12px;border-radius:8px;background:var(--warning-color,#ffa600);color:#000;font-size:13px}
-    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="zero"></div>`;
+    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="orderDp" data-l="departure" hidden></div><div class="zero" id="zero"></div>`;
     this.shadowRoot.getElementById('zero').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'zero') this._setZero(); else if (b.dataset.a === 'reset') this._resetZero();
@@ -1662,6 +1865,8 @@ class CamperCardEditor extends EditorBase {
     if (s.name.startsWith('name_')) { const k = s.name.slice(5); return k === 'gas2' ? `${L('gas')} 2` : k === 'solar2' ? `${L('solar')} 2` : L(ENTITY_KEYS[k]); }
     const m = /^(sw|sn)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
     if (m) return `${L('ed_' + m[1])} ${m[2]}${m[3] ? `: ${L('ed_sw_' + m[3])}` : ''}`;
+    const p = /^dp(\d+)(?:_(name|state|min|max))?$/.exec(s.name);
+    if (p) return `${L('ed_dp')} ${p[1]}: ${L('ed_dp_' + (p[2] || 'entity'))}`;
     return s.title || L('ed_' + s.name);
   }
   _helper(s) {
@@ -1675,6 +1880,8 @@ class CamperCardEditor extends EditorBase {
     if (s.name === 'frost_warning') return L('ed_frost_help');
     if (s.name === 'sw1') return L('ed_sw_help');
     if (s.name === 'sn1') return L('ed_sn_help');
+    if (['dp_on', 'dp_auto', 'dp_standard', 'dp1', 'dp1_name'].includes(s.name)) return L(`ed_${s.name}_help`);
+    if (/^dp\d+_state$/.test(s.name)) return L('ed_dp_state_help');
     if (s.name === 'sn1_min') return L('ed_sn_min_help');
     if (s.name === 'battery_power') return L('ed_power_help');
     if (s.name === 'solar_energy') return L('ed_energy_help');
@@ -1695,7 +1902,7 @@ class CamperCardEditor extends EditorBase {
         { name: 'name', selector: { text: {} } },
         { name: 'vehicle', selector: sel(Object.keys(GROUPS).map((k) => ({ value: k, label: TYPE_NAME[k][lang] }))) },
         { name: 'outline', selector: sel(GROUPS[c.vehicle].map((k) => ({ value: k, label: V[k].name[lang] }))) },
-        { name: 'show', selector: sel(['all', 'overview', 'leveling'].map((v) => ({ value: v, label: L('ed_show_' + v) }))) },
+        { name: 'show', selector: sel(['all', 'overview', 'leveling', 'departure'].map((v) => ({ value: v, label: L('ed_show_' + v) }))) },
         { name: 'offline', selector: sel([{ value: 'grey', label: L('ed_offline_grey') }, { value: 'hide', label: L('ed_offline_hide') }]) },
         { name: 'language', selector: sel([{ value: 'auto', label: L('ed_lang_auto') }, { value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]) },
       ], true),
@@ -1742,6 +1949,18 @@ class CamperCardEditor extends EditorBase {
         { name: 'tolerance', selector: num(0, 2, 0.1, '°') },
         { name: 'invert_pitch', selector: { boolean: {} } }, { name: 'invert_roll', selector: { boolean: {} } }, { name: 'swap_axes', selector: { boolean: {} } },
       ]),
+      g('g_departure', [
+        ...(c.show === 'departure' ? [] : [{ name: 'dp_on', selector: { boolean: {} } }]),
+        ...(c.departure ? [
+          { name: 'dp_standard', selector: { select: { multiple: true, mode: 'list', options: DEP_IDS.map((id) => ({ value: id, label: L('dpS_' + id) })) } } },
+          { name: 'dp_auto', selector: { boolean: {} } },
+          ...DP_SLOTS.slice(0, Math.min(MAX_DEPARTURE, c.departure.items.length + 1)).flatMap((i) => [
+            { name: `dp${i}_name`, selector: { text: {} } }, { name: `dp${i}`, selector: { entity: {} } },
+            ...((c.departure.items[i - 1] || {}).entity ? [{ name: `dp${i}_state`, selector: { text: {} } },
+              { name: `dp${i}_min`, selector: { number: { mode: 'box', step: 'any' } } }, { name: `dp${i}_max`, selector: { number: { mode: 'box', step: 'any' } } }] : []),
+          ]),
+        ] : []),
+      ]),
       g('g_names', NAME_FIELDS.filter((f) => !(f === 'name_grey' && c.vehicle === 'caravan')).map((f) => ({ name: f, selector: { text: {} } }))),
     ];
   }
@@ -1762,14 +1981,14 @@ class CamperCardEditor extends EditorBase {
   }
   _updateOrder() { if (this.shadowRoot) this.shadowRoot.querySelectorAll('[data-l]').forEach((box) => this._orderBox(box)); }
   _orderBox(box) {
-    const L = this._L, key = box.dataset.l, sw = this._norm()[key], h = this._hass;
+    const L = this._L, key = box.dataset.l, sw = listOf(this._norm(), key), h = this._hass;
     box.hidden = sw.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h3>${L(key === 'sensors' ? 'ed_order_sn_title' : 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
+    box.innerHTML = `<h3>${L({ sensors: 'ed_order_sn_title', departure: 'ed_order_dp_title' }[key] || 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
       <button data-a="up" data-i="${i}" aria-label="${L('ed_up')}" title="${L('ed_up')}" ${i ? '' : 'disabled'}>↑</button>
       <button data-a="down" data-i="${i}" aria-label="${L('ed_down')}" title="${L('ed_down')}" ${i < sw.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
     box.querySelectorAll('[data-nm]').forEach((e) => {
-      const w = sw[+e.dataset.nm], s = h && h.states[w.entity];
+      const w = sw[+e.dataset.nm], s = h && w.entity && h.states[w.entity];
       e.textContent = `${+e.dataset.nm + 1}. ${w.name || (s && s.attributes && s.attributes.friendly_name) || w.entity}`;
     });
   }

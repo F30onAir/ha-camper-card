@@ -4,6 +4,7 @@ import { V, TYPE_NAME } from './vehicles.js';
 import { DEG, calcLeveling, round5, nearestStep, toDegrees, correctTilt } from './leveling.js';
 import { chargeSources, batteryHours, solarTotal, toW, inW, powerW, unitFits, toKWh, numState, decimalsOf, limitOf } from './sources.js';
 import { AL_MODES, alarmModes, alarmKind, alarmNeedsCode, openSensors, isAlarmo, alarmRemaining, forceMode, alarmCall } from './alarm.js';
+import { depCheck, pruneTicks, TICK_MS } from './departure.js';
 import { normalizeConfig, ENTITY_KEYS, CFG_OF, BOOL_KEYS } from './config.js';
 
 const VERSION = '__VERSION__';
@@ -494,6 +495,12 @@ function tilesHTML() {
    Name und Symbol aus der Konfiguration, sonst aus Home Assistant, sonst ein passendes eigenes Symbol. */
 const OWN_ICON = { temperature: 'temp', humidity: 'hum', moisture: 'hum', battery: 'battery', voltage: 'battery', water: 'drop', volume_storage: 'drop', power: 'plug', current: 'plug', energy: 'plug', gas: 'gas',
   door: 'door', window: 'door', opening: 'door', garage_door: 'door' };
+/* „zu niedrig (unter 12,2 V)“, leer, solange der Wert im erlaubten Bereich liegt. */
+function limTxt(lim, w, unit) {
+  if (!lim) return '';
+  const low = lim === 'low', v = low ? w.min : w.max;
+  return `${t(low ? 'tooLow' : 'tooHigh')} <span class="nw">(${t(low ? 'below' : 'above').replace('{}', `${nf(v, decimalsOf(v))}${unit ? NB + esc(unit) : ''}`)})</span>`;
+}
 function ownTile(w, i) {
   const k = 'own' + i, s = C.hass.states[w.entity], a = (s && s.attributes) || {};
   const icon = w.icon || a.icon, own = OWN_ICON[a.device_class] || 'gauge';
@@ -503,8 +510,7 @@ function ownTile(w, i) {
   const n = numState(s.state);
   if (n === null) return tile(k, ico, 'var(--c-sw)', label, `<span class="tx">${esc(C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state)}</span>`, '');
   const reg = C.hass.entities && C.hass.entities[w.entity], d = decimalsOf(s.state, reg && reg.display_precision), unit = a.unit_of_measurement || '';
-  const lim = limitOf(n, w.min, w.max), lv = lim === 'low' ? w.min : w.max;
-  const sub = lim ? `${t(lim === 'low' ? 'tooLow' : 'tooHigh')} <span class="nw">(${t(lim === 'low' ? 'below' : 'above').replace('{}', `${nf(lv, decimalsOf(lv))}${unit ? NB + esc(unit) : ''}`)})</span>` : '';
+  const lim = limitOf(n, w.min, w.max), sub = limTxt(lim, w, unit);
   const c = lim ? 'var(--c-warn)' : 'var(--c-sw)';
   return tile(k, ico, c, label, nf(n, d), unit, unit === '%' && a.device_class !== 'humidity' ? barOf(n, c) : '', sub, true);
 }
@@ -691,6 +697,73 @@ function stepsHTML(res) {
   }
   return li.length ? `<ol class="steps">${li.join('')}</ol>` : '';
 }
+/* ---------- Abfahrtskontrolle ---------- */
+/* Haken liegen im Browser, je Fahrzeug getrennt. Geht das nicht (privates Fenster), gelten sie nur, bis die Seite neu lädt. */
+const tickMem = new Map();
+let tickLs = true;
+const tickKey = (cfg) => `camper-card:departure:${cfg.vehicle}:${cfg.name || ''}`;
+function readTicks(key) {
+  let r = tickMem.get(key);
+  if (tickLs) { try { r = JSON.parse(localStorage.getItem(key)); } catch (e) { if (!(e instanceof SyntaxError)) tickLs = false; } }
+  return pruneTicks(r, Date.now());
+}
+function writeTicks(key, ticks) {
+  tickMem.set(key, ticks);
+  if (tickLs) { try { if (Object.keys(ticks).length) localStorage.setItem(key, JSON.stringify(ticks)); else localStorage.removeItem(key); } catch (e) { tickLs = false; } }
+  window.dispatchEvent(new CustomEvent('camper-card-ticks'));
+}
+/* Zustand als Text: Zahl mit Einheit, sonst so, wie Home Assistant ihn anzeigt. */
+function stateTxt(s) {
+  const n = numState(s.state), u = s.attributes && s.attributes.unit_of_measurement;
+  if (n !== null) return `${nf(n, decimalsOf(s.state))}${u ? NB + u : ''}`;
+  return C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state;
+}
+/** Punkte der Kontrolle: { id, label, sub, res, mi }. res: 'ok', 'open', 'unknown' (selbst nachsehen) oder 'hand' (kein Sensor).
+ *  Offline-Sensoren stehen hier auch bei offline: hide, sonst sähe die Liste vollständiger aus, als sie ist. */
+function depRows() {
+  const D = C.cfg.departure, E = C.cfg.entities, own = new Set(D.items.map((i) => i.entity)), rows = [];
+  if (D.auto) {
+    for (const ck of ['pump', 'light_inside', 'light_outside']) {
+      const k = ENTITY_KEYS[ck], r = C.raw[k];
+      if (!E[ck] || own.has(E[ck])) continue;
+      rows.push({ id: 'ent:' + E[ck], mi: E[ck], label: nameOf(k), res: r !== 'ok' ? 'unknown' : val(k) ? 'open' : 'ok', sub: r !== 'ok' ? '' : t(val(k) ? 'on' : 'off') });
+    }
+    // Ladegerät: an oder unter Last heißt, der Landstrom ist noch dran. „Aus“ beweist das Gegenteil nicht, dafür gibt es den Punkt „Landstrom“.
+    const ids = [E.charger, E.charger_power].filter(Boolean);
+    if (ids.length && !ids.some((x) => own.has(x))) {
+      const on = (C.raw.charger === 'ok' && val('charger')) || (C.raw.chargerPower === 'ok' && val('chargerPower') >= Math.max(1, C.cfg.charger_min_power));
+      const all = (!E.charger || C.raw.charger === 'ok') && (!E.charger_power || C.raw.chargerPower === 'ok');
+      rows.push({ id: 'ent:' + ids[0], mi: ids[0], label: nameOf('charger'), res: on ? 'open' : all ? 'ok' : 'unknown', sub: on ? t('on') : all ? t('off') : C.raw.chargerPower === 'bad' ? badTxt('chargerPower') : '' });
+    }
+  }
+  for (const w of D.items) {
+    if (!w.entity) continue;
+    const s = C.hass.states[w.entity], a = (s && s.attributes) || {}, off = isOff(s), txt = off ? '' : stateTxt(s), res = depCheck(w, s, txt);
+    const lim = !off && res === 'open' && w.state === null && numState(s.state) !== null ? limTxt(limitOf(+s.state, w.min, w.max), w, a.unit_of_measurement || '') : '';
+    rows.push({ id: 'ent:' + w.entity, mi: w.entity, label: esc(w.name || a.friendly_name || w.entity), res, off, sub: [esc(txt), lim].filter(Boolean).join(' · ') });
+  }
+  for (const r of rows) if (r.res === 'unknown') r.sub = [r.sub || t('offline'), t('dpSelf')].join(' · ');
+  for (const id of D.standard) rows.push({ id: 'std:' + id, label: t('dpS_' + id), res: 'hand' });
+  for (const w of D.items) if (!w.entity) rows.push({ id: 'own:' + w.name, label: esc(w.name), res: 'hand' });
+  return rows;
+}
+function depHTML(rows) {
+  const can = (r) => r.res === 'hand' || r.res === 'unknown', done = (r) => r.res === 'ok' || (can(r) && !!C.ticks[r.id]);
+  const n = rows.length, open = rows.filter((r) => !done(r)).length;
+  if (!n) return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:var(--secondary-text-color)">${ic('warn', 22)}<div>${t('dpEmpty')}</div></div></div>`;
+  const row = (r, i) => {
+    const d = done(r), body = `<span class="dp-m">${d ? ic('check', 16) : r.res === 'open' ? ic('warn', 16) : ''}</span><span class="dp-t">${r.label}${r.sub ? `<small>${r.sub}</small>` : ''}</span>`;
+    const cls = `dp-r ${d ? 'ok' : r.res === 'open' ? 'open' : 'todo'}`;
+    return can(r) ? `<button class="${cls}" role="checkbox" aria-checked="${d}" data-a="tick" data-i="${i}" data-fid="dp${i}">${body}</button>`
+      : `<div class="${cls}" data-fid="dp${i}" data-mi="${esc(r.mi)}" role="button" tabindex="0">${body}</div>`;
+  };
+  const part = (title, f) => { const h = rows.map((r, i) => (f(r) ? row(r, i) : '')).join(''); return h ? `<div class="dp-g"><h4>${title}</h4><div class="dp-l">${h}</div></div>` : ''; };
+  const head = open ? (open === 1 ? t('dpOpen1') : t('dpOpen').replace('{}', open)) : t('dpReady');
+  return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:${open ? 'var(--c-warn)' : 'var(--c-ok)'}" role="status">${ic(open ? 'warn' : 'check', 22)}<div>${head}<small>${t('dpCount').replace('{}', n - open).replace('{n}', n)}</small></div></div>
+    ${part(t('dpAuto'), (r) => r.res !== 'hand')}${part(t('dpHand'), (r) => r.res === 'hand')}
+    ${Object.keys(C.ticks).length ? `<div class="al-b"><button class="ab" data-a="untick" data-fid="dp-reset">${t('dpReset')}</button></div>` : ''}
+    <div class="lv-note">${t('dpNote')}</div></div>`;
+}
 function levelHTML(T) {
   if (T.state === 'none' && !C.cfg.entities.pitch && !C.cfg.entities.roll) return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:var(--secondary-text-color)">${ic('warn', 22)}<div>${t('noTilt')}</div></div></div>`;
   if (T.state !== 'ok') return `<div class="lv">${alarmBanner()}<div class="lv-st" style="--pc:var(--secondary-text-color)">${ic('warn', 22)}<div>${t('tiltOff')}<small>${t('tiltOffSub')}</small></div></div></div>`;
@@ -743,6 +816,7 @@ button{font:inherit;color:inherit}
 .seg{display:inline-flex;background:var(--seg-bg);border-radius:10px;padding:2px;gap:2px;flex:none}
 .seg button{appearance:none;border:0;background:transparent;border-radius:8px;padding:5px 11px;font-size:12.5px;cursor:pointer;color:var(--secondary-text-color);white-space:nowrap}
 .seg button.on{background:var(--seg-on);color:var(--primary-text-color);box-shadow:0 1px 2px rgba(0,0,0,.14);font-weight:500}
+@container card (max-width:399px){.cc-head{flex-wrap:wrap}.seg button{padding:5px 8px;font-size:12px}}
 .hero{position:relative;margin:0 8px;border-radius:12px;background:linear-gradient(var(--scene-top),var(--scene-bottom));overflow:hidden}
 .hero-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px 0}
 .ht-l{display:flex;gap:12px;align-items:center;min-width:0}
@@ -820,6 +894,20 @@ svg:not([data-small]) .only-small{display:none}
 .steps .val{font-size:17px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
 .steps li.over{border-color:color-mix(in srgb,var(--c-bat-low) 60%,transparent)}
 .steps li.over .val{color:var(--c-bat-low)}
+.dp-g h4{margin:4px 4px 6px;font-size:12px;font-weight:500;color:var(--secondary-text-color)}
+.dp-l{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+@container card (min-width:560px){.dp-l{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.dp-r{appearance:none;background:transparent;font:inherit;color:inherit;text-align:left;width:100%;min-height:46px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:11px;align-items:center;padding:7px 11px;border:1px solid var(--divider-color);border-radius:12px;cursor:pointer}
+.dp-r:hover{background:color-mix(in srgb,var(--secondary-text-color) 7%,transparent)}
+.dp-m{width:26px;height:26px;border-radius:50%;display:grid;place-items:center}
+.dp-r[role="checkbox"] .dp-m{border-radius:8px;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--secondary-text-color) 60%,transparent)}
+.dp-r.ok .dp-m{color:var(--c-ok);background:color-mix(in srgb,var(--c-ok) 18%,transparent)}
+.dp-r[role="checkbox"].ok .dp-m{background:var(--c-ok);color:var(--card-background-color,#fff);box-shadow:none}
+.dp-r.open{border-color:color-mix(in srgb,var(--c-warn) 50%,transparent)}
+.dp-r.open .dp-m{color:var(--c-warn);background:color-mix(in srgb,var(--c-warn) 16%,transparent)}
+.dp-t{font-size:14px;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.dp-t small{display:block;font-size:12px;color:var(--secondary-text-color)}
+.dp-r.open small{color:var(--c-warn)}
 .lv-note{font-size:12px;color:var(--secondary-text-color);padding:2px 4px;line-height:1.35}
 .al{--c:var(--secondary-text-color);margin:8px 8px 0;padding:9px 11px;border:1px solid var(--divider-color);border-radius:12px;display:grid;gap:8px}
 .al-h{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:10px;align-items:center;min-width:0}
@@ -907,6 +995,11 @@ export class CamperCard extends HTMLElement {
   getCardSize() { return 7; }
   getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
   connectedCallback() {
+    // Haken aus einer anderen Karte oder einem anderen Fenster übernehmen.
+    if (!this._tkH) {
+      this._tkH = (e) => { if (e && e.key && !e.key.startsWith('camper-card:departure:')) return; if (this._config && this._config.departure) { if (this._busy()) this._pend = true; else this._render(); } };
+      window.addEventListener('storage', this._tkH); window.addEventListener('camper-card-ticks', this._tkH);
+    }
     if (!this._ro && typeof ResizeObserver === 'function') { this._ro = new ResizeObserver(() => this._fit()); this._ro.observe(this); }
     this._render();
   }
@@ -914,6 +1007,8 @@ export class CamperCard extends HTMLElement {
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
     if (this._raf) { cancelAnimationFrame(this._raf); this._raf = null; }
     clearInterval(this._cdT); this._cdT = null;
+    clearTimeout(this._tkT); this._tkT = null;
+    if (this._tkH) { window.removeEventListener('storage', this._tkH); window.removeEventListener('camper-card-ticks', this._tkH); this._tkH = null; }
     if (this._press) { clearTimeout(this._press.t); this._press = null; }
   }
   /** Nur neu zeichnen, wenn sich ein zugewiesener Zustand, das Thema oder die Sprache ändert. */
@@ -923,8 +1018,8 @@ export class CamperCard extends HTMLElement {
     for (const id of Object.values(c.entities)) { const s = h.states[id]; parts.push(s ? `${s.state}|${(s.attributes && s.attributes.unit_of_measurement) || ''}` : '-'); }
     const al = c.entities.alarm && h.states[c.entities.alarm];
     if (al) { const a = al.attributes || {}; parts.push(JSON.stringify([a.open_sensors, a.bypassed_sensors, a.delay, a.changed_by, a.code_format, a.code_arm_required, a.supported_features, al.last_changed])); }
-    for (const w of [...c.switches, ...c.sensors]) {
-      const s = h.states[w.entity], a = (s && s.attributes) || {};
+    for (const w of [...c.switches, ...c.sensors, ...(c.departure ? c.departure.items : [])]) {
+      const s = w.entity && h.states[w.entity], a = (s && s.attributes) || {};
       parts.push(s ? `${s.state}|${a.friendly_name}|${a.icon}|${a.unit_of_measurement}` : '-');
     }
     return parts.join(';');
@@ -940,18 +1035,26 @@ export class CamperCard extends HTMLElement {
     try {
       this.toggleAttribute('dark', !!(hass.themes && hass.themes.darkMode));
       const T = tilt();
-      const only = cfg.show === 'all' ? null : cfg.show;
-      if (only) this._ui.view = only === 'leveling' ? 'level' : 'overview';
-      else if (!cfg.entities.pitch && !cfg.entities.roll) this._ui.view = 'overview';
+      const only = { overview: 'overview', leveling: 'level', departure: 'dep' }[cfg.show] || null, ui = this._ui;
+      if (only) ui.view = only;
+      else if ((ui.view === 'level' && !cfg.entities.pitch && !cfg.entities.roll) || (ui.view === 'dep' && !cfg.departure)) ui.view = 'overview';
       this._target = { p: T.pitch, r: T.roll };
       if (this._first) { this._anim.p = T.pitch; this._anim.r = T.roll; this._first = false; }
       const ae = this.shadowRoot.activeElement, fid = ae && ae.dataset ? ae.dataset.fid : null;
       const tileId = ae && ae.dataset ? ae.dataset.tile : null;
       const name = cfg.name || TYPE_NAME[cfg.vehicle][C.lang];
-      const v = !only && T.state === 'none' ? 'overview' : this._ui.view;
-      const seg = !only && T.state !== 'none' ? `<div class="seg" role="tablist"><button role="tab" aria-selected="${v === 'overview'}" class="${v === 'overview' ? 'on' : ''}" data-a="view" data-v="overview" data-fid="v1">${t('overview')}</button><button role="tab" aria-selected="${v === 'level'}" class="${v === 'level' ? 'on' : ''}" data-a="view" data-v="level" data-fid="v2">${t('level')}</button></div>` : '';
+      const v = !only && ui.view === 'level' && T.state === 'none' ? 'overview' : ui.view;
+      const tabs = only ? [] : [['overview', 'v1', true], ['level', 'v2', T.state !== 'none'], ['dep', 'v3', !!cfg.departure]].filter((x) => x[2]);
+      const seg = tabs.length > 1 ? `<div class="seg" role="tablist">${tabs.map(([k, f]) => `<button role="tab" aria-selected="${v === k}" class="${v === k ? 'on' : ''}" data-a="view" data-v="${k}" data-fid="${f}">${t(k)}</button>`).join('')}</div>` : '';
+      this._dep = null; clearTimeout(this._tkT); this._tkT = null;
+      if (v === 'dep') {
+        C.ticks = readTicks(tickKey(cfg)); this._dep = depRows();
+        // Läuft der älteste Haken ab, neu zeichnen, auch wenn sich sonst nichts ändert.
+        const ts = Object.values(C.ticks);
+        if (ts.length && this.isConnected) this._tkT = setTimeout(() => this._tkH && this._tkH(), Math.max(1000, Math.min(...ts) + TICK_MS - Date.now() + 500));
+      }
       const tpl = document.createElement('template');
-      tpl.innerHTML = `<div class="cc-head"><div class="cc-name">${esc(name)}</div>${seg}</div>${v === 'level' ? levelHTML(T) : overviewHTML(T, !only)}`;
+      tpl.innerHTML = `<div class="cc-head"><div class="cc-name">${esc(name)}</div>${seg}</div>${v === 'level' ? levelHTML(T) : v === 'dep' ? depHTML(this._dep) : overviewHTML(T, !only)}`;
       morph(this._root, tpl.content);
       if (code) { const n = this._root.querySelector('[data-code]'); if (n && !n.value) n.value = code; }
       // Nur falls das fokussierte Element doch ersetzt wurde. Ohne preventScroll springt die Seite zur Karte (Issue #4).
@@ -1024,6 +1127,12 @@ export class CamperCard extends HTMLElement {
     const el = e.target.closest && e.target.closest('[data-a],[data-mi]');
     if (!el) return;
     if (el.dataset.a === 'view') { this._ui.view = el.dataset.v; this._render(); return; }
+    // Abhaken ändert nur die Liste im Browser, in Home Assistant wird nichts geschaltet.
+    if (el.dataset.a === 'tick' || el.dataset.a === 'untick') {
+      const key = tickKey(this._config), tk = el.dataset.a === 'tick' ? readTicks(key) : {}, r = this._dep && this._dep[+el.dataset.i];
+      if (el.dataset.a === 'tick') { if (!r) return; if (tk[r.id]) delete tk[r.id]; else tk[r.id] = Date.now(); }
+      writeTicks(key, tk); this._render(); return;
+    }
     if (el.dataset.a === 'al') { this._alarm(el.dataset.act, el.dataset.m); return; }
     if (el.dataset.a === 'toggle') {
       const sw = el.dataset.sw !== undefined ? this._config.switches[+el.dataset.sw] : null;

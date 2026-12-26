@@ -2,7 +2,8 @@
 import { STRINGS, langOf } from './i18n.js';
 import { V, GROUPS, DIMS, TYPE_NAME } from './vehicles.js';
 import { toDegrees, correctTilt } from './leveling.js';
-import { normalizeConfig, NAME_KEYS, ENTITY_KEYS, MAX_SWITCHES, MAX_SENSORS } from './config.js';
+import { normalizeConfig, NAME_KEYS, ENTITY_KEYS, MAX_SWITCHES, MAX_SENSORS, MAX_DEPARTURE } from './config.js';
+import { DEP_IDS } from './departure.js';
 
 const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'solar_energy', 'solar2_energy', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
   'temp_inside', 'humidity_inside', 'temp_outside', 'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'pitch', 'roll', 'alarm'];
@@ -20,6 +21,26 @@ const SLOTS = Array.from({ length: MAX_SWITCHES }, (_, i) => i + 1);
 const SN_SLOTS = Array.from({ length: MAX_SENSORS }, (_, i) => i + 1);
 const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
 
+/* Abfahrtskontrolle: dp_on, dp_auto, dp_standard und je Punkt dp1_name, dp1, dp1_state, dp1_min, dp1_max, in der Konfiguration unter departure. */
+const DP_SLOTS = Array.from({ length: MAX_DEPARTURE }, (_, i) => i + 1);
+const DP_PROPS = ['name', 'state', 'min', 'max'];
+const depObj = (cfg) => (cfg.departure && typeof cfg.departure === 'object' ? cfg.departure : {});
+const depOf = (cfg) => normalizeConfig({ ...cfg, departure: { ...depObj(cfg), enabled: true } }).departure;
+function departureOut(data, prev) {
+  const b = {}, items = [], def = depOf({ ...(prev || {}), departure: true }).standard;
+  if (Array.isArray(data.dp_standard)) { const l = DEP_IDS.filter((id) => data.dp_standard.includes(id)); if (l.join() !== def.join()) b.standard = l; }
+  if (data.dp_auto === false) b.auto = false;
+  for (const i of DP_SLOTS) {
+    const o = {}, e = data['dp' + i];
+    if (!empty(e)) o.entity = e;
+    for (const q of e ? DP_PROPS : ['name']) { const v = data[`dp${i}_${q}`], w = typeof v === 'string' ? v.trim() : v; if (!empty(w)) o[q] = w; }
+    if (Object.keys(o).length) items.push(o);
+  }
+  if (items.length) b.items = items;
+  const any = Object.keys(b).length > 0;
+  return data.dp_on ? (any ? b : true) : any ? { enabled: false, ...b } : undefined;
+}
+
 /** Formulardaten sind flach, die gespeicherte Konfiguration ist gegliedert (entities, leveling, names, switches, sensors). */
 export function flattenConfig(cfg) {
   const d = {};
@@ -36,10 +57,17 @@ export function flattenConfig(cfg) {
     d[p + (i + 1)] = o.entity;
     for (const q of props) if (!empty(o[q])) d[`${p}${i + 1}_${q}`] = o[q];
   });
+  d.dp_on = !!normalizeConfig(cfg).departure;
+  // Ausgeschaltet bleiben die eigenen Punkte im Formular erhalten, damit sie beim Einschalten wieder da sind.
+  if (d.dp_on || Object.keys(depObj(cfg)).length) {
+    const D = depOf(cfg);
+    d.dp_auto = D.auto; d.dp_standard = D.standard;
+    D.items.forEach((o, i) => { if (o.entity) d['dp' + (i + 1)] = o.entity; for (const q of DP_PROPS) if (!empty(o[q])) d[`dp${i + 1}_${q}`] = o[q]; });
+  }
   return d;
 }
 /* Schlüssel, die der Editor selbst schreibt. Alles andere (grid_options, visibility, view_layout, card_mod …) bleibt unverändert erhalten. */
-const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'pump_name', 'frost_warning', 'alarm_controls']);
+const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'departure', 'pump_name', 'frost_warning', 'alarm_controls']);
 export function unflattenConfig(data, prev) {
   const out = { type: (prev && prev.type) || 'custom:camper-card' };
   if (prev) for (const k of Object.keys(prev)) if (!OWN.has(k)) out[k] = prev[k];
@@ -64,17 +92,22 @@ export function unflattenConfig(data, prev) {
     }
     if (l.length) out[key] = l;
   }
+  const dep = departureOut(data, prev);
+  if (dep !== undefined) out.departure = dep;
   return out;
 }
 
-/** Eintrag i einer Liste (switches oder sensors) um d Plätze verschieben (-1 nach oben, +1 nach unten).
+/** Einträge einer sortierbaren Liste: switches, sensors oder die Punkte der Abfahrtskontrolle (departure). */
+const listOf = (norm, key) => (key === 'departure' ? (norm.departure ? norm.departure.items : []) : norm[key]);
+/** Eintrag i einer Liste um d Plätze verschieben (-1 nach oben, +1 nach unten).
  *  Gibt eine neue Konfiguration zurück, die alte bleibt unverändert (Issue #18). */
 export function moveItem(cfg, key, i, d) {
-  const l = normalizeConfig(cfg)[key].map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => !empty(v))));
+  const l = listOf(normalizeConfig(cfg), key).map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => !empty(v))));
   const j = i + d;
   if (!l[i] || !l[j]) return cfg;
   [l[i], l[j]] = [l[j], l[i]];
-  return { ...JSON.parse(JSON.stringify(cfg)), [key]: l };
+  const c = JSON.parse(JSON.stringify(cfg));
+  return { ...c, [key]: key === 'departure' ? { ...depObj(c), items: l } : l };
 }
 export const moveSwitch = (cfg, i, d) => moveItem(cfg, 'switches', i, d);
 
@@ -124,7 +157,7 @@ export class CamperCardEditor extends EditorBase {
       .ord span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .zero .ord button{padding:4px 12px}
       .warn{padding:12px;border-radius:8px;background:var(--warning-color,#ffa600);color:#000;font-size:13px}
-    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="zero"></div>`;
+    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="orderDp" data-l="departure" hidden></div><div class="zero" id="zero"></div>`;
     this.shadowRoot.getElementById('zero').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'zero') this._setZero(); else if (b.dataset.a === 'reset') this._resetZero();
@@ -162,6 +195,8 @@ export class CamperCardEditor extends EditorBase {
     if (s.name.startsWith('name_')) { const k = s.name.slice(5); return k === 'gas2' ? `${L('gas')} 2` : k === 'solar2' ? `${L('solar')} 2` : L(ENTITY_KEYS[k]); }
     const m = /^(sw|sn)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
     if (m) return `${L('ed_' + m[1])} ${m[2]}${m[3] ? `: ${L('ed_sw_' + m[3])}` : ''}`;
+    const p = /^dp(\d+)(?:_(name|state|min|max))?$/.exec(s.name);
+    if (p) return `${L('ed_dp')} ${p[1]}: ${L('ed_dp_' + (p[2] || 'entity'))}`;
     return s.title || L('ed_' + s.name);
   }
   _helper(s) {
@@ -175,6 +210,8 @@ export class CamperCardEditor extends EditorBase {
     if (s.name === 'frost_warning') return L('ed_frost_help');
     if (s.name === 'sw1') return L('ed_sw_help');
     if (s.name === 'sn1') return L('ed_sn_help');
+    if (['dp_on', 'dp_auto', 'dp_standard', 'dp1', 'dp1_name'].includes(s.name)) return L(`ed_${s.name}_help`);
+    if (/^dp\d+_state$/.test(s.name)) return L('ed_dp_state_help');
     if (s.name === 'sn1_min') return L('ed_sn_min_help');
     if (s.name === 'battery_power') return L('ed_power_help');
     if (s.name === 'solar_energy') return L('ed_energy_help');
@@ -195,7 +232,7 @@ export class CamperCardEditor extends EditorBase {
         { name: 'name', selector: { text: {} } },
         { name: 'vehicle', selector: sel(Object.keys(GROUPS).map((k) => ({ value: k, label: TYPE_NAME[k][lang] }))) },
         { name: 'outline', selector: sel(GROUPS[c.vehicle].map((k) => ({ value: k, label: V[k].name[lang] }))) },
-        { name: 'show', selector: sel(['all', 'overview', 'leveling'].map((v) => ({ value: v, label: L('ed_show_' + v) }))) },
+        { name: 'show', selector: sel(['all', 'overview', 'leveling', 'departure'].map((v) => ({ value: v, label: L('ed_show_' + v) }))) },
         { name: 'offline', selector: sel([{ value: 'grey', label: L('ed_offline_grey') }, { value: 'hide', label: L('ed_offline_hide') }]) },
         { name: 'language', selector: sel([{ value: 'auto', label: L('ed_lang_auto') }, { value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]) },
       ], true),
@@ -243,6 +280,19 @@ export class CamperCardEditor extends EditorBase {
         { name: 'tolerance', selector: num(0, 2, 0.1, '°') },
         { name: 'invert_pitch', selector: { boolean: {} } }, { name: 'invert_roll', selector: { boolean: {} } }, { name: 'swap_axes', selector: { boolean: {} } },
       ]),
+      g('g_departure', [
+        ...(c.show === 'departure' ? [] : [{ name: 'dp_on', selector: { boolean: {} } }]),
+        ...(c.departure ? [
+          { name: 'dp_standard', selector: { select: { multiple: true, mode: 'list', options: DEP_IDS.map((id) => ({ value: id, label: L('dpS_' + id) })) } } },
+          { name: 'dp_auto', selector: { boolean: {} } },
+          // Sollzustand und Bereich nur bei Punkten mit Entität.
+          ...DP_SLOTS.slice(0, Math.min(MAX_DEPARTURE, c.departure.items.length + 1)).flatMap((i) => [
+            { name: `dp${i}_name`, selector: { text: {} } }, { name: `dp${i}`, selector: { entity: {} } },
+            ...((c.departure.items[i - 1] || {}).entity ? [{ name: `dp${i}_state`, selector: { text: {} } },
+              { name: `dp${i}_min`, selector: { number: { mode: 'box', step: 'any' } } }, { name: `dp${i}_max`, selector: { number: { mode: 'box', step: 'any' } } }] : []),
+          ]),
+        ] : []),
+      ]),
       g('g_names', NAME_FIELDS.filter((f) => !(f === 'name_grey' && c.vehicle === 'caravan')).map((f) => ({ name: f, selector: { text: {} } }))),
     ];
   }
@@ -264,14 +314,14 @@ export class CamperCardEditor extends EditorBase {
   /** Reihenfolge der eigenen Schalter und Sensoren mit Pfeiltasten (Issue #18). Nur ab zwei Einträgen. Namen per textContent, kein HTML aus Home Assistant. */
   _updateOrder() { if (this.shadowRoot) this.shadowRoot.querySelectorAll('[data-l]').forEach((box) => this._orderBox(box)); }
   _orderBox(box) {
-    const L = this._L, key = box.dataset.l, sw = this._norm()[key], h = this._hass;
+    const L = this._L, key = box.dataset.l, sw = listOf(this._norm(), key), h = this._hass;
     box.hidden = sw.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h3>${L(key === 'sensors' ? 'ed_order_sn_title' : 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
+    box.innerHTML = `<h3>${L({ sensors: 'ed_order_sn_title', departure: 'ed_order_dp_title' }[key] || 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
       <button data-a="up" data-i="${i}" aria-label="${L('ed_up')}" title="${L('ed_up')}" ${i ? '' : 'disabled'}>↑</button>
       <button data-a="down" data-i="${i}" aria-label="${L('ed_down')}" title="${L('ed_down')}" ${i < sw.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
     box.querySelectorAll('[data-nm]').forEach((e) => {
-      const w = sw[+e.dataset.nm], s = h && h.states[w.entity];
+      const w = sw[+e.dataset.nm], s = h && w.entity && h.states[w.entity];
       e.textContent = `${+e.dataset.nm + 1}. ${w.name || (s && s.attributes && s.attributes.friendly_name) || w.entity}`;
     });
   }

@@ -1,5 +1,6 @@
 /* Konfiguration der Camper Card: Standardwerte und Prüfung. Ohne DOM, damit sie getestet werden kann. */
 import { V, GROUPS, DIMS } from './vehicles.js';
+import { DEP_IDS, depDefaults } from './departure.js';
 
 /** Konfigurationsname der Entität und interner Schlüssel. gas_availability und gas2_availability werden gesondert behandelt. */
 export const ENTITY_KEYS = {
@@ -19,6 +20,8 @@ export const NAME_KEYS = ['battery', 'solar', 'solar2', 'charger', 'fresh', 'gre
 export const MAX_SWITCHES = 6;
 /** Höchstzahl eigener Sensor-Kacheln (sensors:). */
 export const MAX_SENSORS = 6;
+/** Höchstzahl eigener Punkte der Abfahrtskontrolle (departure.items). */
+export const MAX_DEPARTURE = 10;
 const MAX_NAME = 40;
 
 // Leere YAML-Werte (null), Wahrheitswerte und leere Texte gelten als nicht gesetzt, dann gilt der Standard.
@@ -32,6 +35,23 @@ export function parseSteps(s) {
   else if (typeof s === 'number') arr = [s];
   else if (typeof s === 'string') arr = s.split(/[;,\s]+/);
   return arr.map(Number).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+}
+
+/** Abfahrtskontrolle: departure: true oder ein Block aus { enabled, standard, auto, items }. Ergebnis null, wenn sie aus ist.
+ *  Ein Punkt ohne Entität wird von Hand abgehakt. state: Zustand, in dem er erledigt ist, min und max: erlaubter Bereich. */
+function normalizeDeparture(raw, vehicle, outline, forced) {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  if (!forced && raw !== true && (raw !== o || o.enabled === false)) return null;
+  const str = (x, max) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : null);
+  const items = (Array.isArray(o.items) ? o.items : []).map((s) => {
+    const p = typeof s === 'string' ? (/^[a-z_]+\.[a-z0-9_]+$/.test(s.trim()) ? { entity: s } : { name: s }) : (s && typeof s === 'object' ? s : {});
+    const entity = typeof p.entity === 'string' && p.entity.includes('.') ? p.entity.trim() : null, name = str(p.name, 60);
+    if (!entity) return name ? { entity: null, name, state: null, min: null, max: null } : null;
+    // YAML macht aus off und on je nach Weg einen Wahrheitswert.
+    const state = typeof p.state === 'boolean' ? (p.state ? 'on' : 'off') : str(typeof p.state === 'number' ? String(p.state) : p.state, 60);
+    return { entity, name, state, min: cfgNum(p.min, null), max: cfgNum(p.max, null) };
+  }).filter(Boolean).slice(0, MAX_DEPARTURE);
+  return { auto: o.auto !== false, standard: Array.isArray(o.standard) ? DEP_IDS.filter((id) => o.standard.includes(id)) : depDefaults(vehicle, outline), items };
 }
 
 /** Prüft die Rohkonfiguration und ergänzt Standardwerte. Wirft bei unbrauchbarer Eingabe. */
@@ -71,8 +91,9 @@ export function normalizeConfig(raw) {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : null,
     vehicle, outline,
     offline: raw.offline === 'hide' ? 'hide' : 'grey',
-    // Anzeige: beide Ansichten mit Umschalter, nur Übersicht oder nur Ausrichten (zwei getrennte Karten möglich).
-    show: raw.show === 'overview' || raw.show === 'leveling' ? raw.show : 'all',
+    // Anzeige: alle Ansichten mit Umschalter oder nur eine davon (damit sind getrennte Karten möglich).
+    show: ['overview', 'leveling', 'departure'].includes(raw.show) ? raw.show : 'all',
+    departure: normalizeDeparture(raw.departure, vehicle, outline, raw.show === 'departure'),
     language: raw.language === 'de' || raw.language === 'en' ? raw.language : 'auto',
     pump_name: pumpName,
     names,

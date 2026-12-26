@@ -4,7 +4,7 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 
 *Deutsch:* Dashboard-Karte für Home Assistant: Wohnwagen, Wohnmobil oder Camper Van in der Seitenansicht mit Tanks, Batterie, Solar und Licht, dazu Ausrichten mit Keilhöhen. Deutsch und Englisch, funktioniert ohne Internet, braucht keine Integration.
 
-> **Status: early test version (0.6.0).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
+> **Status: early test version (0.7.0).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
 
 <p align="center"><img src="https://raw.githubusercontent.com/F30onAir/ha-camper-card/main/docs/images/overview-dark.png" alt="Camper Card in dark theme: caravan in side view with lit windows, solar panel, battery, fresh water tank and gas bottle, tiles for battery, solar, water, gas and temperatures below" width="640"></p>
 
@@ -23,7 +23,8 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 - Charge source: solar, charger, both or unknown, derived from your sensors
 - Alarm system, for example Alarmo: state with a shield at the door, exit and entry delay, arm and disarm, open sensors, "arm anyway"
 - Levelling: spirit level from two tilt sensors, chock height per wheel, for caravans also the jockey wheel
-- Overview and levelling in one card with tabs, or as two separate cards (`show: overview` and `show: leveling`)
+- Departure check: a list for before you drive off, with points the card checks from your sensors and points you tick off yourself (`departure: true`)
+- Overview, levelling and departure check in one card with tabs, or as separate cards (`show: overview`, `show: leveling`, `show: departure`)
 - Sensors that are assigned but offline show "offline", unassigned parts are hidden
 - Visual editor, light and dark theme, phone and tablet
 
@@ -75,7 +76,14 @@ Number fields also take `input_number` and `number`, switch fields also `input_b
 
 **Alarm system.** Assign an `alarm_control_panel` entity as `alarm`, for example from [Alarmo](https://github.com/nielsfaber/alarmo). The card shows the state with a shield at the door, who switched it, the remaining exit or entry delay and a red notice when the alarm goes off. Tap the alarm header to open the Home Assistant dialog. The buttons arm in the modes your panel offers (with Alarmo: the modes enabled there) or disarm it. A code field appears only when the panel asks for a code for the next step, and the card never stores the code. Disarming without a code needs press and hold, so it cannot happen by accident. With Alarmo the card also names the open sensors when arming failed ("Not armed: Roof hatch open") and the sensor that set off the alarm, and offers "Arm anyway", which bypasses the open sensors (`alarmo.arm` with `force`). With `alarm_controls: false` the card only shows the state.
 
-**Overview or levelling only.** By default the card has two tabs, Overview and Levelling. With `show: overview` (editor: "Show" → "Overview only") it shows only the side view, tiles and switches, with `show: leveling` only the levelling view. For two separate cards, add the card twice with the same entities, once with each setting.
+**Departure check.** With `departure: true` (editor: "Departure check") the card gets a third tab with everything to check before you drive off. It only displays, it never switches anything.
+
+- *Checked by the card:* pump, lights and charger if they are assigned (done when off, `auto: false` leaves them out), plus your own points with an `entity`. Without further settings a contact, switch or light counts as done when it is off or closed, a cover or valve when closed and a lock when locked. Use `state` for a different target or `min` and `max` for a range. If a sensor is offline or the target is not clear, the card says "please check yourself" and you tick the point off by hand. It never counts such a point as done on its own.
+- *Tick off yourself:* a preselection that fits your vehicle type, for example lockers, windows, gas bottle, shore power, steadies, chocks, jockey wheel, hitch, plug and handbrake. Choose the points in the editor or with `standard`, and add your own as plain text under `items` (up to 10 own points in total).
+
+Ticks last 12 hours, so nothing from the last trip is still ticked, and they are stored only in the browser of the device you use. The list does not replace the walk around the vehicle.
+
+**Separate cards.** By default the card shows all views with tabs. With `show: overview` (editor: "Show" → "Overview only") it shows only the side view, tiles and switches, with `show: leveling` only the levelling view and with `show: departure` only the departure check. For separate cards, add the card several times with the same entities, once with each setting.
 
 **Two solar sources.** With `solar2` assigned, the solar tile shows the total and both values below it, for example "Solar 1 210 W · Solar 2 95 W". Name them under `names:` (`solar`, `solar2`), for example "Roof" and "Solar bag". The roof panel in the side view shows the total, and the total counts for the charge source. A source that is offline is shown as "offline" and left out of the total. kW readings are converted to W.
 
@@ -139,7 +147,7 @@ If a direction is reversed or the axes are swapped, fix it in the card editor (i
 
 </details>
 
-*Deutsch:* Die Karte ist nur die Anzeige und bringt keine eigene Integration mit. Sie liest Entitäten, die schon in Home Assistant sind, egal ob über Zigbee, Bluetooth, ESPHome, MQTT oder Victron. Tanks, Gas und Batterie in %, Leistungen in W, Neigung in Grad. Alles ist optional, fehlende Teile werden ausgeblendet. Bis zu zwei Gasflaschen und zwei Solarquellen (z. B. Dach und Solartasche, die Kachel zeigt die Summe und beide Werte), jede Kachel lässt sich unter `names:` selbst benennen. Neu in 0.3: Temperatur außen und Gefrierfach, Luftfeuchte innen mit Hinweis „zu feucht“, Restlaufzeit der Batterie (mit `battery_capacity` in Ah), Frostwarnung für Tanks mit Wasser und bis zu sechs eigene Schalter unter `switches:`. Neu in 0.4: Alarmanlage unter `alarm`, zum Beispiel Alarmo, mit Schild an der Tür, Restzeit der Verzögerung, Scharf- und Unscharfschalten (Unscharf ohne Code nur durch Gedrückthalten, der Code wird nie gespeichert), offenen Sensoren und „Trotzdem scharf schalten“. Neu in 0.5.1: nur Übersicht oder nur Ausrichten (`show`, damit auch als zwei getrennte Karten) und eigene Schalter im Editor per Pfeil sortieren. Neu in 0.6: bis zu sechs eigene Sensor-Kacheln unter `sensors:` mit Warnschwellen (zum Beispiel Starterbatterie), Hinweis „zu warm“ für Kühlschrank und Gefrierfach (`fridge_max`, `freezer_max`), Solarertrag heute (`solar_energy`) und ein Hinweis, wenn statt der Leistung ein Energiezähler zugewiesen ist. Getestet im Wohnwagen mit Bluetooth-BMS (BMS BLE), Mopeka-Gassensor, E-Waterlevel über ESPHome und Zigbee-Schalter.
+*Deutsch:* Die Karte ist nur die Anzeige und bringt keine eigene Integration mit. Sie liest Entitäten, die schon in Home Assistant sind, egal ob über Zigbee, Bluetooth, ESPHome, MQTT oder Victron. Tanks, Gas und Batterie in %, Leistungen in W, Neigung in Grad. Alles ist optional, fehlende Teile werden ausgeblendet. Bis zu zwei Gasflaschen und zwei Solarquellen (z. B. Dach und Solartasche, die Kachel zeigt die Summe und beide Werte), jede Kachel lässt sich unter `names:` selbst benennen. Neu in 0.3: Temperatur außen und Gefrierfach, Luftfeuchte innen mit Hinweis „zu feucht“, Restlaufzeit der Batterie (mit `battery_capacity` in Ah), Frostwarnung für Tanks mit Wasser und bis zu sechs eigene Schalter unter `switches:`. Neu in 0.4: Alarmanlage unter `alarm`, zum Beispiel Alarmo, mit Schild an der Tür, Restzeit der Verzögerung, Scharf- und Unscharfschalten (Unscharf ohne Code nur durch Gedrückthalten, der Code wird nie gespeichert), offenen Sensoren und „Trotzdem scharf schalten“. Neu in 0.5.1: nur Übersicht oder nur Ausrichten (`show`, damit auch als zwei getrennte Karten) und eigene Schalter im Editor per Pfeil sortieren. Neu in 0.6: bis zu sechs eigene Sensor-Kacheln unter `sensors:` mit Warnschwellen (zum Beispiel Starterbatterie), Hinweis „zu warm“ für Kühlschrank und Gefrierfach (`fridge_max`, `freezer_max`), Solarertrag heute (`solar_energy`) und ein Hinweis, wenn statt der Leistung ein Energiezähler zugewiesen ist. Neu in 0.7: Abfahrtskontrolle (`departure: true`) als eigene Ansicht. Pumpe, Licht, Ladegerät und eigene Sensoren prüft die Karte, den Rest (zum Beispiel Stützen, Keile, Kupplung) hakst du selbst ab. Haken gelten 12 Stunden und nur auf dem jeweiligen Gerät, geschaltet wird nichts. Getestet im Wohnwagen mit Bluetooth-BMS (BMS BLE), Mopeka-Gassensor, E-Waterlevel über ESPHome und Zigbee-Schalter.
 
 ## Screenshots
 
@@ -176,7 +184,7 @@ type: custom:camper-card
 name: Wohnwagen
 vehicle: caravan          # caravan | motorhome | van
 outline: caravan_round    # caravan_round, caravan_box, caravan_tandem, mh_semi, mh_alcove, mh_integrated, van_high, van_popup, van_ducato
-show: all                 # all (tabs) | overview | leveling
+show: all                 # all (tabs) | overview | leveling | departure
 offline: grey             # grey | hide (assigned but offline)
 battery_capacity: 100     # Ah, optional, shows the remaining time
 battery_voltage: 12.8     # V, nominal voltage, default 12.8
@@ -222,6 +230,17 @@ sensors:                  # optional, up to 6, display only
   - entity: sensor.external_tank
     max: 95               # optional, warn above
   - binary_sensor.door    # short form
+departure:                # optional, departure: true is enough for the defaults
+  standard: [lockers, windows, gas, shore, steadies, chocks, jockey, hitch, plug, handbrake]   # also: roof, awning, step
+  auto: true              # also check pump, lights and charger
+  items:                  # optional, up to 10
+    - Bikes secured       # plain text = tick off yourself
+    - binary_sensor.roof_hatch   # done when closed
+    - entity: sensor.starter_battery_voltage
+      name: Starter battery
+      min: 12.2           # done from here
+    - entity: binary_sensor.trailer_plug
+      state: "on"         # done in this state
 names:                    # optional, any language, empty = default
   fresh: Färskvatten
   gas: Gas left
@@ -253,7 +272,7 @@ No npm packages are needed. With Node.js 22 or newer:
 
 ```bash
 npm run build   # writes dist/camper-card.js
-npm test        # levelling maths, charge sources, alarm logic, config, editor mapping, build output
+npm test        # levelling maths, charge sources, alarm logic, departure check, config, editor mapping, build output
 ```
 
 `test/harness.html` shows the built card with simulated Home Assistant data. Serve the project folder with any static web server and open that page.
