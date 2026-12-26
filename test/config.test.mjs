@@ -170,3 +170,30 @@ test('0.5.1: Anzeige nur Übersicht oder nur Ausrichten (Issue #17)', () => {
   assert.equal(normalizeConfig({ show: 'leveling' }).show, 'leveling');
   assert.equal(normalizeConfig({ show: 'quatsch' }).show, 'all');
 });
+
+test('0.6: Eigene Sensoren mit Name, Symbol und Schwellen, höchstens sechs', () => {
+  assert.deepEqual(normalizeConfig({}).sensors, []);
+  const c = normalizeConfig({ sensors: [{ entity: 'sensor.start', name: ' Starter ', icon: 'mdi:car-battery', min: 12.2 }, 'binary_sensor.door',
+    { entity: 'sensor.t', min: 0, max: '30' }, { name: 'ohne' }, null, { entity: 'sensor.x', icon: '"><img>', min: null, max: 'viel' }] });
+  assert.deepEqual(c.sensors, [
+    { entity: 'sensor.start', name: 'Starter', icon: 'mdi:car-battery', min: 12.2, max: null },
+    { entity: 'binary_sensor.door', name: null, icon: null, min: null, max: null },
+    { entity: 'sensor.t', name: null, icon: null, min: 0, max: 30 },
+    { entity: 'sensor.x', name: null, icon: null, min: null, max: null },
+  ]);
+  assert.equal(normalizeConfig({ sensors: Array.from({ length: 9 }, (_, i) => `sensor.s${i}`) }).sensors.length, 6);
+  assert.deepEqual(normalizeConfig({ sensors: 'sensor.x' }).sensors, []);
+  // Schalter bleiben wie bisher, ohne Schwellen
+  assert.deepEqual(normalizeConfig({ switches: [{ entity: 'switch.a', min: 1 }] }).switches, [{ entity: 'switch.a', name: null, icon: null }]);
+});
+
+test('0.6: Kühlschrank und Gefrierfach ohne Grenze kein Hinweis, Solarertrag als Entität', () => {
+  assert.equal(normalizeConfig({}).fridge_max, null);
+  assert.equal(normalizeConfig({ fridge_max: null, freezer_max: '' }).freezer_max, null);
+  const c = normalizeConfig({ fridge_max: 8, freezer_max: '-12', entities: { solar_energy: 'sensor.day', solar2_energy: 'sensor.day2' } });
+  assert.equal(c.fridge_max, 8);
+  assert.equal(c.freezer_max, -12);
+  assert.equal(normalizeConfig({ fridge_max: 0 }).fridge_max, 0);
+  assert.equal(normalizeConfig({ freezer_max: -999 }).freezer_max, -40);
+  assert.deepEqual(c.entities, { solar_energy: 'sensor.day', solar2_energy: 'sensor.day2' });
+});

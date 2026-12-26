@@ -2,13 +2,13 @@
 import { STRINGS, langOf } from './i18n.js';
 import { V, GROUPS, DIMS, TYPE_NAME } from './vehicles.js';
 import { toDegrees, correctTilt } from './leveling.js';
-import { normalizeConfig, NAME_KEYS, ENTITY_KEYS, MAX_SWITCHES } from './config.js';
+import { normalizeConfig, NAME_KEYS, ENTITY_KEYS, MAX_SWITCHES, MAX_SENSORS } from './config.js';
 
-const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
+const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'solar_energy', 'solar2_energy', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
   'temp_inside', 'humidity_inside', 'temp_outside', 'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'pitch', 'roll', 'alarm'];
 const LV_FIELDS = ['track', 'base', 'max_wedge', 'steps', 'tolerance', 'invert_pitch', 'invert_roll', 'swap_axes', 'offset_pitch', 'offset_roll'];
 const TOP_FIELDS = ['name', 'vehicle', 'outline', 'show', 'offline', 'language', 'charger_min_power', 'charger_toggle', 'battery_capacity', 'battery_voltage',
-  'frost_temp', 'humidity_max'];
+  'frost_temp', 'humidity_max', 'fridge_max', 'freezer_max'];
 /* Eigene Kachelnamen stehen im Formular als name_<Feld>, in der Konfiguration unter names. pump_name aus 0.1 wird zu names.pump. */
 const NAME_FIELDS = NAME_KEYS.map((k) => 'name_' + k);
 const NUMERIC = { entity: { domain: ['sensor', 'input_number', 'number'] } };
@@ -16,8 +16,11 @@ const ONOFF = { entity: { domain: ['switch', 'light', 'input_boolean'] } };
 const empty = (v) => v === undefined || v === null || v === '';
 /* Frei belegbare Schalter stehen im Formular als sw1, sw1_name, sw1_icon usw., in der Konfiguration unter switches. */
 const SLOTS = Array.from({ length: MAX_SWITCHES }, (_, i) => i + 1);
+/* Eigene Sensoren genauso als sn1, sn1_name, sn1_icon, sn1_min, sn1_max, in der Konfiguration unter sensors. */
+const SN_SLOTS = Array.from({ length: MAX_SENSORS }, (_, i) => i + 1);
+const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
 
-/** Formulardaten sind flach, die gespeicherte Konfiguration ist gegliedert (entities, leveling, names, switches). */
+/** Formulardaten sind flach, die gespeicherte Konfiguration ist gegliedert (entities, leveling, names, switches, sensors). */
 export function flattenConfig(cfg) {
   const d = {};
   for (const k of TOP_FIELDS) if (!empty(cfg[k])) d[k] = cfg[k];
@@ -27,17 +30,16 @@ export function flattenConfig(cfg) {
   if (empty(d.name_pump) && !empty(cfg.pump_name)) d.name_pump = cfg.pump_name;
   d.frost_warning = cfg.frost_warning !== false;
   d.alarm_controls = cfg.alarm_controls !== false;
-  (Array.isArray(cfg.switches) ? cfg.switches : []).slice(0, MAX_SWITCHES).forEach((s, i) => {
+  for (const [key, p, slots, props] of LISTS) (Array.isArray(cfg[key]) ? cfg[key] : []).slice(0, slots.length).forEach((s, i) => {
     const o = typeof s === 'string' ? { entity: s } : s || {};
     if (empty(o.entity)) return;
-    d[`sw${i + 1}`] = o.entity;
-    if (!empty(o.name)) d[`sw${i + 1}_name`] = o.name;
-    if (!empty(o.icon)) d[`sw${i + 1}_icon`] = o.icon;
+    d[p + (i + 1)] = o.entity;
+    for (const q of props) if (!empty(o[q])) d[`${p}${i + 1}_${q}`] = o[q];
   });
   return d;
 }
 /* Schlüssel, die der Editor selbst schreibt. Alles andere (grid_options, visibility, view_layout, card_mod …) bleibt unverändert erhalten. */
-const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'pump_name', 'frost_warning', 'alarm_controls']);
+const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'pump_name', 'frost_warning', 'alarm_controls']);
 export function unflattenConfig(data, prev) {
   const out = { type: (prev && prev.type) || 'custom:camper-card' };
   if (prev) for (const k of Object.keys(prev)) if (!OWN.has(k)) out[k] = prev[k];
@@ -52,26 +54,29 @@ export function unflattenConfig(data, prev) {
   if (Object.keys(names).length) out.names = names;
   if (data.frost_warning === false) out.frost_warning = false;
   if (data.alarm_controls === false) out.alarm_controls = false;
-  const sw = [];
-  for (const i of SLOTS) {
-    if (empty(data[`sw${i}`])) continue;
-    const o = { entity: data[`sw${i}`] }, n = data[`sw${i}_name`], ico = data[`sw${i}_icon`];
-    if (typeof n === 'string' && n.trim()) o.name = n.trim();
-    if (!empty(ico)) o.icon = ico;
-    sw.push(o);
+  for (const [key, p, slots, props] of LISTS) {
+    const l = [];
+    for (const i of slots) {
+      if (empty(data[p + i])) continue;
+      const o = { entity: data[p + i] };
+      for (const q of props) { const v = data[`${p}${i}_${q}`], w = typeof v === 'string' ? v.trim() : v; if (!empty(w)) o[q] = w; }
+      l.push(o);
+    }
+    if (l.length) out[key] = l;
   }
-  if (sw.length) out.switches = sw;
   return out;
 }
 
-/** Schalter i um d Plätze verschieben (-1 nach oben, +1 nach unten). Gibt eine neue Konfiguration zurück, die alte bleibt unverändert (Issue #18). */
-export function moveSwitch(cfg, i, d) {
-  const sw = normalizeConfig(cfg).switches.map((w) => ({ entity: w.entity, ...(w.name ? { name: w.name } : {}), ...(w.icon ? { icon: w.icon } : {}) }));
+/** Eintrag i einer Liste (switches oder sensors) um d Plätze verschieben (-1 nach oben, +1 nach unten).
+ *  Gibt eine neue Konfiguration zurück, die alte bleibt unverändert (Issue #18). */
+export function moveItem(cfg, key, i, d) {
+  const l = normalizeConfig(cfg)[key].map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => !empty(v))));
   const j = i + d;
-  if (!sw[i] || !sw[j]) return cfg;
-  [sw[i], sw[j]] = [sw[j], sw[i]];
-  return { ...JSON.parse(JSON.stringify(cfg)), switches: sw };
+  if (!l[i] || !l[j]) return cfg;
+  [l[i], l[j]] = [l[j], l[i]];
+  return { ...JSON.parse(JSON.stringify(cfg)), [key]: l };
 }
+export const moveSwitch = (cfg, i, d) => moveItem(cfg, 'switches', i, d);
 
 /* In Node (Tests) gibt es kein HTMLElement. Die reinen Funktionen oben sollen trotzdem testbar sein. */
 const EditorBase = typeof HTMLElement === 'undefined' ? class {} : HTMLElement;
@@ -119,16 +124,16 @@ export class CamperCardEditor extends EditorBase {
       .ord span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .zero .ord button{padding:4px 12px}
       .warn{padding:12px;border-radius:8px;background:var(--warning-color,#ffa600);color:#000;font-size:13px}
-    </style><div id="form"></div><div class="zero" id="order" hidden></div><div class="zero" id="zero"></div>`;
+    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="zero"></div>`;
     this.shadowRoot.getElementById('zero').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'zero') this._setZero(); else if (b.dataset.a === 'reset') this._resetZero();
     });
-    this.shadowRoot.getElementById('order').addEventListener('click', (e) => {
+    this.shadowRoot.querySelectorAll('[data-l]').forEach((box) => box.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      const next = moveSwitch(this._config, +b.dataset.i, b.dataset.a === 'up' ? -1 : 1);
+      const next = moveItem(this._config, box.dataset.l, +b.dataset.i, b.dataset.a === 'up' ? -1 : 1);
       if (next !== this._config) { this._config = next; this._fire(next); this._update(); }
-    });
+    }));
     this._updateZero();
     this._updateOrder();
     const ok = await this._ensureForm();
@@ -155,8 +160,8 @@ export class CamperCardEditor extends EditorBase {
       return L(c.vehicle === 'caravan' ? (V[c.outline].axles === 2 ? 'ed_base_tandem' : 'ed_base_caravan') : 'ed_base_wheels');
     }
     if (s.name.startsWith('name_')) { const k = s.name.slice(5); return k === 'gas2' ? `${L('gas')} 2` : k === 'solar2' ? `${L('solar')} 2` : L(ENTITY_KEYS[k]); }
-    const m = /^sw(\d)(?:_(name|icon))?$/.exec(s.name);
-    if (m) return `${L('ed_sw')} ${m[1]}${m[2] ? `: ${L('ed_sw_' + m[2])}` : ''}`;
+    const m = /^(sw|sn)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
+    if (m) return `${L('ed_' + m[1])} ${m[2]}${m[3] ? `: ${L('ed_sw_' + m[3])}` : ''}`;
     return s.title || L('ed_' + s.name);
   }
   _helper(s) {
@@ -169,6 +174,11 @@ export class CamperCardEditor extends EditorBase {
     if (s.name === 'battery_capacity') return L('ed_capacity_help');
     if (s.name === 'frost_warning') return L('ed_frost_help');
     if (s.name === 'sw1') return L('ed_sw_help');
+    if (s.name === 'sn1') return L('ed_sn_help');
+    if (s.name === 'sn1_min') return L('ed_sn_min_help');
+    if (s.name === 'battery_power') return L('ed_power_help');
+    if (s.name === 'solar_energy') return L('ed_energy_help');
+    if (s.name === 'fridge_max') return L('ed_fridge_help');
     if (s.name === 'alarm') return L('ed_alarm_help');
     if (s.name === 'solar2') return L('ed_solar2_help');
     if (s.name === 'show') return L('ed_show_help');
@@ -191,6 +201,7 @@ export class CamperCardEditor extends EditorBase {
       ], true),
       g('g_energy', [
         { name: 'battery', selector: NUMERIC }, { name: 'battery_power', selector: NUMERIC }, { name: 'solar', selector: NUMERIC }, { name: 'solar2', selector: NUMERIC },
+        { name: 'solar_energy', selector: NUMERIC }, ...(c.entities.solar2 || c.entities.solar2_energy ? [{ name: 'solar2_energy', selector: NUMERIC }] : []),
         { name: 'charger', selector: { entity: { domain: ['switch', 'input_boolean'] } } }, { name: 'charger_power', selector: NUMERIC },
         { name: 'charger_min_power', selector: num(0, 500, 1, 'W') }, { name: 'charger_toggle', selector: { boolean: {} } },
         { name: 'battery_capacity', selector: num(0, 2000, 1, 'Ah') }, { name: 'battery_voltage', selector: num(6, 60, 0.1, 'V') },
@@ -203,7 +214,8 @@ export class CamperCardEditor extends EditorBase {
       ]),
       g('g_climate', [
         { name: 'temp_inside', selector: NUMERIC }, { name: 'humidity_inside', selector: NUMERIC }, { name: 'temp_outside', selector: NUMERIC },
-        { name: 'temp_fridge', selector: NUMERIC }, { name: 'temp_freezer', selector: NUMERIC },
+        { name: 'temp_fridge', selector: NUMERIC }, { name: 'fridge_max', selector: num(-10, 30, 0.5, '°C') },
+        { name: 'temp_freezer', selector: NUMERIC }, { name: 'freezer_max', selector: num(-40, 10, 0.5, '°C') },
         { name: 'humidity_max', selector: num(40, 100, 1, '%') },
         { name: 'frost_warning', selector: { boolean: {} } }, { name: 'frost_temp', selector: num(-10, 10, 0.5, '°C') },
       ]),
@@ -215,6 +227,11 @@ export class CamperCardEditor extends EditorBase {
       g('g_extra', SLOTS.slice(0, Math.min(MAX_SWITCHES, c.switches.length + 1)).flatMap((i) => [
         { name: `sw${i}`, selector: { entity: { domain: ['switch', 'light', 'input_boolean', 'fan'] } } },
         { name: `sw${i}_name`, selector: { text: {} } }, { name: `sw${i}_icon`, selector: { icon: {} } },
+      ])),
+      g('g_sensors', SN_SLOTS.slice(0, Math.min(MAX_SENSORS, c.sensors.length + 1)).flatMap((i) => [
+        { name: `sn${i}`, selector: { entity: { domain: ['sensor', 'binary_sensor', 'input_number', 'number'] } } },
+        { name: `sn${i}_name`, selector: { text: {} } }, { name: `sn${i}_icon`, selector: { icon: {} } },
+        { name: `sn${i}_min`, selector: { number: { mode: 'box', step: 'any' } } }, { name: `sn${i}_max`, selector: { number: { mode: 'box', step: 'any' } } },
       ])),
       g('g_alarm', [
         { name: 'alarm', selector: { entity: { domain: ['alarm_control_panel'] } } }, { name: 'alarm_controls', selector: { boolean: {} } },
@@ -244,14 +261,13 @@ export class CamperCardEditor extends EditorBase {
     this._updateZero();
     this._updateOrder();
   }
-  /** Reihenfolge der eigenen Schalter mit Pfeiltasten (Issue #18). Nur ab zwei Schaltern. Namen per textContent, kein HTML aus Home Assistant. */
-  _updateOrder() {
-    const box = this.shadowRoot && this.shadowRoot.getElementById('order');
-    if (!box) return;
-    const L = this._L, sw = this._norm().switches, h = this._hass;
+  /** Reihenfolge der eigenen Schalter und Sensoren mit Pfeiltasten (Issue #18). Nur ab zwei Einträgen. Namen per textContent, kein HTML aus Home Assistant. */
+  _updateOrder() { if (this.shadowRoot) this.shadowRoot.querySelectorAll('[data-l]').forEach((box) => this._orderBox(box)); }
+  _orderBox(box) {
+    const L = this._L, key = box.dataset.l, sw = this._norm()[key], h = this._hass;
     box.hidden = sw.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h3>${L('ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
+    box.innerHTML = `<h3>${L(key === 'sensors' ? 'ed_order_sn_title' : 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
       <button data-a="up" data-i="${i}" aria-label="${L('ed_up')}" title="${L('ed_up')}" ${i ? '' : 'disabled'}>↑</button>
       <button data-a="down" data-i="${i}" aria-label="${L('ed_down')}" title="${L('ed_down')}" ${i < sw.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
     box.querySelectorAll('[data-nm]').forEach((e) => {

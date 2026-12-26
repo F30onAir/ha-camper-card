@@ -1,4 +1,4 @@
-/*! Camper Card 0.5.2 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
+/*! Camper Card 0.6.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
 (() => {
 'use strict';
 
@@ -23,6 +23,8 @@ const STRINGS = {
     viaSolar: 'über Solar', viaCharger: 'über Ladegerät', viaBoth: 'über Solar und Ladegerät', srcUnknown: 'Quelle unbekannt', chCharging: 'lädt', chOnIdle: 'an, lädt nicht', chPowerOff: 'an, Leistung offline',
     sideView: 'Seitenansicht',
     tempOut: 'Außen', tempFreezer: 'Gefrierfach', humIn: 'Luftfeuchte', humHigh: 'zu feucht', airOut: 'lüften', frost: 'Frostgefahr',
+    tooWarm: 'zu warm', today: 'heute {}', tooLow: 'zu niedrig', tooHigh: 'zu hoch', below: 'unter {}', above: 'über {}',
+    chkSensor: 'Sensor prüfen', badPower: 'Leistungssensor liefert {} statt W', badShort: '{} statt W', badEnergy: 'Ertragssensor liefert {} statt kWh',
     runLeft: 'reicht ca. {}', runFull: 'voll in ca. {}', uMin: 'Min.', uH: 'Std.', uDays: 'Tage', over30: 'über 30 Tage',
     ed_name: 'Name', ed_vehicle: 'Fahrzeugtyp', ed_outline: 'Umriss', ed_offline: 'Zugewiesen, aber offline', ed_language: 'Sprache',
     ed_order_title: 'Reihenfolge der Schalter', ed_order_hint: 'Mit den Pfeilen verschieben. In dieser Reihenfolge stehen sie auf der Karte.', ed_up: 'Nach oben', ed_down: 'Nach unten',
@@ -51,7 +53,15 @@ const STRINGS = {
     ed_frost_help: 'Warnt, wenn Wasser im Tank ist und es zu kalt wird. Für Tanks im Aufbau zählt die Innentemperatur, für Tanks unter dem Boden die Außentemperatur.',
     ed_battery_capacity: 'Batterie: Kapazität (Ah)', ed_battery_voltage: 'Batterie: Nennspannung (V)',
     ed_capacity_help: 'Für die Restlaufzeit, geschätzt aus Ladestand, Leistung und Kapazität. Leer lassen, um sie nicht anzuzeigen.',
-    ed_g_extra: 'Weitere Schalter', ed_sw: 'Schalter', ed_sw_name: 'Name', ed_sw_icon: 'Symbol',
+    ed_g_extra: 'Weitere Schalter', ed_sw: 'Schalter', ed_sw_name: 'Name', ed_sw_icon: 'Symbol', ed_sw_min: 'warnen unter', ed_sw_max: 'warnen über',
+    ed_g_sensors: 'Weitere Sensoren', ed_sn: 'Sensor', ed_order_sn_title: 'Reihenfolge der Sensoren',
+    ed_sn_help: 'Zum Beispiel Starterbatterie, zweiter Tank oder Türkontakt. Ohne Namen und Symbol gelten die aus Home Assistant.',
+    ed_sn_min_help: 'In der Einheit des Sensors. Leer lassen für keine Warnung.',
+    ed_power_help: 'Aktuelle Leistung in W oder kW, Strom in A geht auch. Positiv beim Laden, negativ beim Entladen. Kein Energiezähler in kWh.',
+    ed_solar_energy: 'Solarertrag heute', ed_solar2_energy: 'Solarertrag heute: zweite Quelle',
+    ed_energy_help: 'Energiezähler in kWh oder Wh, der jeden Tag bei 0 beginnt. Bei zwei Quellen zeigt die Karte die Summe.',
+    ed_fridge_max: 'Kühlschrank: Hinweis „zu warm“ über (°C)', ed_freezer_max: 'Gefrierfach: Hinweis „zu warm“ über (°C)',
+    ed_fridge_help: 'Zum Beispiel 8 °C, beim Gefrierfach −12 °C. Leer lassen für keinen Hinweis, etwa wenn der Kühlschrank oft aus ist.',
     ed_sw_help: 'Zum Beispiel Kühlschrank, Heizung oder Boiler. Ohne Namen zeigt die Karte den Namen aus Home Assistant.',
     alarm: 'Alarmanlage', alArmed: 'Scharf', alS_disarmed: 'Unscharf', alS_arming: 'Wird scharf geschaltet', alS_pending: 'Eingangsverzögerung',
     alS_triggered: 'Alarm ausgelöst', alS_disarming: 'Wird unscharf geschaltet',
@@ -81,6 +91,8 @@ const STRINGS = {
     viaSolar: 'from solar', viaCharger: 'from charger', viaBoth: 'from solar and charger', srcUnknown: 'source unknown', chCharging: 'charging', chOnIdle: 'on, not charging', chPowerOff: 'on, power offline',
     sideView: 'Side view',
     tempOut: 'Outside', tempFreezer: 'Freezer', humIn: 'Humidity', humHigh: 'too humid', airOut: 'ventilate', frost: 'Frost risk',
+    tooWarm: 'too warm', today: 'today {}', tooLow: 'too low', tooHigh: 'too high', below: 'below {}', above: 'above {}',
+    chkSensor: 'check sensor', badPower: 'power sensor reports {} instead of W', badShort: '{} instead of W', badEnergy: 'yield sensor reports {} instead of kWh',
     runLeft: 'lasts approx. {}', runFull: 'full in approx. {}', uMin: 'min', uH: 'h', uDays: 'days', over30: 'over 30 days',
     ed_name: 'Name', ed_vehicle: 'Vehicle type', ed_outline: 'Outline', ed_offline: 'Assigned but offline', ed_language: 'Language',
     ed_order_title: 'Order of your switches', ed_order_hint: 'Move them with the arrows. The card shows them in this order.', ed_up: 'Move up', ed_down: 'Move down',
@@ -109,7 +121,15 @@ const STRINGS = {
     ed_frost_help: 'Warns when there is water in a tank and it gets too cold. Tanks inside the body use the inside temperature, underfloor tanks the outside temperature.',
     ed_battery_capacity: 'Battery: capacity (Ah)', ed_battery_voltage: 'Battery: nominal voltage (V)',
     ed_capacity_help: 'For the remaining time, estimated from charge, power and capacity. Leave empty to hide it.',
-    ed_g_extra: 'More switches', ed_sw: 'Switch', ed_sw_name: 'Name', ed_sw_icon: 'Icon',
+    ed_g_extra: 'More switches', ed_sw: 'Switch', ed_sw_name: 'Name', ed_sw_icon: 'Icon', ed_sw_min: 'warn below', ed_sw_max: 'warn above',
+    ed_g_sensors: 'More sensors', ed_sn: 'Sensor', ed_order_sn_title: 'Order of your sensors',
+    ed_sn_help: 'For example starter battery, second tank or door contact. Without a name and icon the card uses those from Home Assistant.',
+    ed_sn_min_help: 'In the unit of the sensor. Leave empty for no warning.',
+    ed_power_help: 'Current power in W or kW, a current in A also works. Positive while charging, negative while discharging. Not an energy counter in kWh.',
+    ed_solar_energy: 'Solar yield today', ed_solar2_energy: 'Solar yield today: second source',
+    ed_energy_help: 'Energy counter in kWh or Wh that starts at 0 every day. With two sources the card shows the total.',
+    ed_fridge_max: 'Fridge: show “too warm” above (°C)', ed_freezer_max: 'Freezer: show “too warm” above (°C)',
+    ed_fridge_help: 'For example 8 °C, for the freezer −12 °C. Leave empty for no hint, for example if the fridge is often off.',
     ed_sw_help: 'For example fridge, heater or boiler. Without a name the card shows the name from Home Assistant.',
     alarm: 'Alarm system', alArmed: 'Armed', alS_disarmed: 'Disarmed', alS_arming: 'Arming', alS_pending: 'Entry delay',
     alS_triggered: 'Alarm triggered', alS_disarming: 'Disarming',
@@ -315,6 +335,21 @@ const toW = (v, unit) => (String(unit || '').trim() === 'kW' ? v * 1000 : v);
 const W_KEYS = ['power', 'solar', 'solar2', 'chargerPower'];
 const inW = (k, v, unit) => (W_KEYS.includes(k) && String(unit || '').trim() === 'kW' ? [v * 1000, 'W'] : [v, unit]);
 
+const badPowerUnit = (unit) => /^([mkMG]?Wh|m?Ah|m?V|%)$/i.test(String(unit || '').trim());
+function toKWh(v, unit) {
+  const f = { '': 1, kwh: 1, wh: 0.001, mwh: 1000 }[String(unit || '').trim().toLowerCase()];
+  return f === undefined ? null : v * f;
+}
+const unitFits = (k, unit) => (W_KEYS.includes(k) ? !badPowerUnit(unit) : k === 'solarE' || k === 'solar2E' ? toKWh(1, unit) !== null : true);
+
+const numState = (s) => (/^\s*[+-]?\d+(\.\d+)?(e[+-]?\d+)?\s*$/i.test(String(s)) ? Number(s) : null);
+function decimalsOf(state, precision) {
+  if (Number.isInteger(precision) && precision >= 0) return Math.min(precision, 6);
+  const m = /\.(\d+)/.exec(String(state));
+  return m ? Math.min(2, m[1].length) : 0;
+}
+const limitOf = (v, min, max) => (min !== null && v < min ? 'low' : max !== null && v > max ? 'high' : '');
+
 function solarTotal(parts) {
   const used = parts.filter((p) => p.st !== 'none');
   if (!used.length) return { st: 'none', w: 0 };
@@ -374,7 +409,8 @@ function alarmCall(entity, action, mode, code) {
 
 // ---- config.js ----
 const ENTITY_KEYS = {
-  battery: 'battery', battery_power: 'power', solar: 'solar', solar2: 'solar2', charger: 'charger', charger_power: 'chargerPower',
+  battery: 'battery', battery_power: 'power', solar: 'solar', solar2: 'solar2',
+  solar_energy: 'solarE', solar2_energy: 'solar2E', charger: 'charger', charger_power: 'chargerPower',
   fresh: 'fresh', grey: 'grey', gas: 'gas', gas2: 'gas2', temp_inside: 'tempIn', humidity_inside: 'humIn', temp_outside: 'tempOut',
   temp_fridge: 'tempFridge', temp_freezer: 'tempFreezer',
   pump: 'pump', light_inside: 'lightIn', light_outside: 'lightOut', pitch: 'pitch', roll: 'roll', alarm: 'alarm',
@@ -385,6 +421,7 @@ const VEHICLES = ['caravan', 'motorhome', 'van'];
 const NAME_KEYS = ['battery', 'solar', 'solar2', 'charger', 'fresh', 'grey', 'gas', 'gas2', 'temp_inside', 'humidity_inside', 'temp_outside',
   'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'alarm'];
 const MAX_SWITCHES = 6;
+const MAX_SENSORS = 6;
 const MAX_NAME = 40;
 
 const cfgNum = (x, d) => { const n = typeof x === 'number' ? x : typeof x === 'string' && x.trim() ? Number(x) : NaN; return Number.isFinite(n) ? n : d; };
@@ -413,12 +450,15 @@ function normalizeConfig(raw) {
   for (const key of NAME_KEYS) { const n = txt(nm[key]); if (n) names[ENTITY_KEYS[key]] = n; }
   const pumpName = txt(raw.pump_name);
   if (pumpName && !names.pump) names.pump = pumpName;
-  const switches = (Array.isArray(raw.switches) ? raw.switches : []).map((s) => {
+  const list = (x, max, extra) => (Array.isArray(x) ? x : []).map((s) => {
     const o = typeof s === 'string' ? { entity: s } : (s && typeof s === 'object' ? s : {});
     const entity = typeof o.entity === 'string' && o.entity.includes('.') ? o.entity.trim() : null;
     const icon = typeof o.icon === 'string' && /^[a-z]+:[a-z0-9-]+$/.test(o.icon.trim()) ? o.icon.trim() : null;
-    return entity ? { entity, name: txt(o.name), icon } : null;
-  }).filter(Boolean).slice(0, MAX_SWITCHES);
+    return entity ? { entity, name: txt(o.name), icon, ...(extra ? extra(o) : {}) } : null;
+  }).filter(Boolean).slice(0, max);
+  const switches = list(raw.switches, MAX_SWITCHES);
+  const sensors = list(raw.sensors, MAX_SENSORS, (o) => ({ min: cfgNum(o.min, null), max: cfgNum(o.max, null) }));
+  const limit = (x) => { const n = cfgNum(x, null); return n === null ? null : cfgClamp(n, -40, 40); };
   const cap = cfgNum(raw.battery_capacity, 0);
   const lv = raw.leveling && typeof raw.leveling === 'object' ? raw.leveling : {};
   const dims = DIMS[outline];
@@ -439,7 +479,9 @@ function normalizeConfig(raw) {
     frost_warning: raw.frost_warning !== false,
     frost_temp: cfgClamp(cfgNum(raw.frost_temp, 3), -10, 10),
     humidity_max: cfgClamp(cfgNum(raw.humidity_max, 70), 40, 100),
-    switches,
+    fridge_max: limit(raw.fridge_max),
+    freezer_max: limit(raw.freezer_max),
+    switches, sensors,
     alarm_controls: raw.alarm_controls !== false,
     entities,
     leveling: {
@@ -459,7 +501,7 @@ function normalizeConfig(raw) {
 }
 
 // ---- card.js ----
-const VERSION = "0.5.2";
+const VERSION = "0.6.0";
 const EX = 2.5, MAXA = 7, BUB = 20, HOLD_MS = 900;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -522,7 +564,9 @@ function readStates(hass, cfg) {
     if (BOOL_KEYS.has(k)) { out.st[k] = 'ok'; out.v[k] = s.state === 'on'; continue; }
     const n = parseFloat(s.state);
     if (!Number.isFinite(n)) { out.st[k] = 'off'; continue; }
-    out.st[k] = 'ok'; [out.v[k], out.unit[k]] = inW(k, n, s.attributes && s.attributes.unit_of_measurement);
+    const u = s.attributes && s.attributes.unit_of_measurement;
+    if (!unitFits(k, u)) { out.st[k] = 'bad'; out.unit[k] = u; continue; }
+    out.st[k] = 'ok'; [out.v[k], out.unit[k]] = inW(k, n, u);
   }
   for (const [k, ak] of [['gas', 'gas_availability'], ['gas2', 'gas2_availability']]) {
     const ga = cfg.entities[ak];
@@ -549,6 +593,8 @@ const IC = {
   power: '<path d="M12 3.5v8"/><path d="M7 6.8a7 7 0 1 0 10 0"/>',
   shield: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.9 7 9.5 4.1-1.6 7-5.3 7-9.5V6z"/>',
 };
+IC.gauge = '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="M12 14l4-4.5"/><circle cx="12" cy="14" r="1.4"/>';
+IC.door = '<path d="M7 21V4h10v17M4 21h16"/><path d="M14 12.5v.1"/>';
 IC.shieldOk = IC.shield + '<path d="M9 12l2.2 2.2L15.5 10"/>';
 IC.shieldAl = IC.shield + '<path d="M12 8v4.5M12 15.6v.1"/>';
 const ic = (n, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
@@ -666,11 +712,11 @@ function batEl(b, p, state, charging) {
     ${rr(bx, by, bw, bh, 5, 'fill="url(#gBat)" stroke="var(--frame)" stroke-width="1"')}${rr(bx + 5, by + 3, bw - 10, 2, 1, 'fill="#fff" opacity=".18"')}
     ${rr(wx, wy, ww, wh, 3, 'fill="var(--tank)"')}${fill}${bolt}${lbl}`;
 }
-function solarEl(d, state, w, unit) {
+function solarEl(d, state, w, unit, bad) {
   const s = d.solar, x = s.x, y = s.y, wd = s.w, on = state === 'ok' && toW(w, unit) > 5, dx = 14, hg = 12;
   let cells = ''; for (let i = 1; i < 6; i++) { const px = x + wd * i / 6; cells += `<line x1="${px}" y1="${y - 2}" x2="${px - dx}" y2="${y - 2 - hg}"/>`; }
   const rot = s.rot ? `transform="rotate(${s.rot} ${x} ${y})"` : '';
-  const lbl = state === 'off' ? t('offline') : `${nf(w)} ${esc(unit)}`;
+  const lbl = state === 'off' ? (bad ? '–' : t('offline')) : `${nf(w)} ${esc(unit)}`;
   return `<g ${rot}><path d="M${x + 6} ${y} L${x + 6} ${y - 3} M${x + wd - 8} ${y} L${x + wd - 8} ${y - 3}" stroke="var(--metal)" stroke-width="3"/>
     <path d="M${x} ${y - 2} L${x + wd} ${y - 2} L${x + wd - dx} ${y - 2 - hg} L${x - dx} ${y - 2 - hg} Z" fill="${state === 'off' ? 'var(--cut-line)' : 'url(#gSolar)'}" stroke="var(--rim-2)" stroke-width="1.6" stroke-linejoin="round"/>
     <g stroke="rgba(255,255,255,.28)" stroke-width=".9">${cells}<line x1="${x - dx / 2}" y1="${y - 2 - hg / 2}" x2="${x + wd - dx / 2}" y2="${y - 2 - hg / 2}"/></g>
@@ -680,8 +726,17 @@ function solarEl(d, state, w, unit) {
 function solarSum() {
   const ks = ['solar', 'solar2'].filter((k) => st(k) !== 'none');
   const r = solarTotal(ks.map((k) => ({ st: st(k), v: val(k), unit: unitOf(k, 'W') })));
-  const one = ks.length === 1 && r.st === 'ok';
-  return { ...r, ks, show: one ? val(ks[0]) : r.w, unit: one ? unitOf(ks[0], 'W') : 'W' };
+  const one = ks.length === 1 && r.st === 'ok', bad = ks.filter((k) => st(k) === 'bad');
+  return { ...r, ks, bad, show: one ? val(ks[0]) : r.w, unit: one ? unitOf(ks[0], 'W') : 'W' };
+}
+function solarToday() {
+  const ks = ['solarE', 'solar2E'].filter((k) => st(k) !== 'none'), ok = ks.filter((k) => st(k) === 'ok'), bad = ks.find((k) => st(k) === 'bad');
+  if (!ks.length) return { st: 'none', txt: '' };
+  if (bad) return { st: 'bad', k: bad, txt: t('badEnergy').replace('{}', esc(unitOf(bad, ''))) };
+  if (!ok.length) return { st: 'off', k: ks[0], txt: t('today').replace('{}', t('offline')) };
+  const e = ok.reduce((s, k) => s + toKWh(val(k), unitOf(k, '')), 0), wh = Math.abs(e) < 1;
+  const v = wh ? nf(e * 1000) : nf(e, 1), unit = wh ? 'Wh' : 'kWh';
+  return { st: 'ok', k: ok[0], val: v, unit, txt: t('today').replace('{}', `${v}${NB}${unit}`) };
 }
 const batW = () => powerW(val('power'), unitOf('power', 'W'), C.cfg.battery_voltage);
 function sources() {
@@ -768,7 +823,7 @@ function vehicleEl(d) {
   bottles.forEach((k, j) => { const g = st(k); s += gasEl(j + 1, gbox[j], g === 'ok' ? pct(k) : 0, g, g === 'ok' && val(k) <= 15); });
   if (src.charger !== 'none') s += inletEl(d, src.chargerActive);
   if (bat !== 'none') s += batEl(d.bat, bat === 'ok' ? pct('battery') : 0, bat, src.batCharging);
-  if (sol !== 'none') s += solarEl(d, sol, sol === 'ok' ? SO.show : 0, SO.unit);
+  if (sol !== 'none') s += solarEl(d, sol, sol === 'ok' ? SO.show : 0, SO.unit, SO.bad.length > 0);
   if (bat !== 'none' && src.batCharging) {
     if (src.solarActive) s += `<path class="flow" data-flow="solar" d="${d.flow}"/>`;
     if (src.chargerActive) s += `<path class="flow c" data-flow="charger" d="${d.cflow}"/>`;
@@ -827,38 +882,49 @@ function sideMiniSVG() {
 }
 
 const barOf = (p, c) => `<div class="t-b"><i style="width:${clamp(p, 0, 100)}%;background:${c}"></i></div>`;
-const miOf = (k) => { const id = C.cfg.entities[CFG_OF[k]]; return id ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ''; };
+const ownOf = (k) => { const m = /^own(\d)$/.exec(k); return m ? C.cfg.sensors[+m[1]] : null; };
+const miOf = (k) => { const o = ownOf(k), id = o ? o.entity : C.cfg.entities[CFG_OF[k]]; return id ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ''; };
+const tIcon = (i) => (i[0] === '<' ? i : ic(i, 19));
 function tile(k, icon, color, label, v, unit, bar, sub, subWarn) {
-  return `<div class="tile" style="--c:${color}" data-tile="${k}"${miOf(k)}><span class="t-i">${ic(icon, 19)}</span><span class="t-l">${label}</span><span class="t-v">${v}${unit ? `<small>${esc(unit)}</small>` : ''}</span>${sub ? `<span class="t-s${subWarn ? ' warn' : ''}" data-sub="${k}">${sub}</span>` : ''}${bar || ''}</div>`;
+  return `<div class="tile" style="--c:${color}" data-tile="${k}"${miOf(k)}><span class="t-i">${tIcon(icon)}</span><span class="t-l">${label}</span><span class="t-v">${v}${unit ? `<small>${esc(unit)}</small>` : ''}</span>${sub ? `<span class="t-s${subWarn ? ' warn' : ''}" data-sub="${k}">${sub}</span>` : ''}${bar || ''}</div>`;
 }
-const offTile = (k, icon, label) => `<div class="tile off" data-tile="${k}"${miOf(k)}><span class="t-i">${ic(icon, 19)}</span><span class="t-l">${label}</span><span class="t-v">${t('offline')}</span></div>`;
+const offTile = (k, icon, label, sub) => `<div class="tile off" data-tile="${k}"${miOf(k)}><span class="t-i">${tIcon(icon)}</span><span class="t-l">${label}</span><span class="t-v">${t('offline')}</span>${sub ? `<span class="t-s" data-sub="${k}">${sub}</span>` : ''}</div>`;
+const badTile = (k, icon, label, hint) => `<div class="tile off" data-tile="${k}"${miOf(k)}><span class="t-i">${tIcon(icon)}</span><span class="t-l">${label}</span><span class="t-v">${t('chkSensor')}</span><span class="t-s warn" data-sub="${k}">${hint}</span></div>`;
+const badTxt = (k) => t('badPower').replace('{}', esc(unitOf(k, '')));
 const signed = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v), d);
 function tilesHTML() {
   const out = [];
   const b = st('battery'), p = st('power'), src = sources(), sTxt = srcText(src);
-  if (b === 'off' || (b === 'none' && p === 'off')) out.push(offTile(b === 'off' ? 'battery' : 'power', 'battery', nameOf('battery')));
+  if (b === 'none' && p === 'bad') out.push(badTile('power', 'battery', nameOf('battery'), badTxt('power')));
+  else if (b === 'off' || (b === 'none' && p === 'off')) out.push(offTile(b === 'off' ? 'battery' : 'power', 'battery', nameOf('battery')));
   else if (b === 'ok') {
     const pw = p === 'ok' ? val('power') : null;
     const pu = unitOf('power', 'W'), unit = pw === null ? '%' : `% · ${signed(pw, /A/.test(pu) && Math.abs(pw) < 100 ? 1 : 0)} ${pu}`, w = pw === null ? 0 : batW();
-    const sub = [runTxt(), sTxt].filter(Boolean).join(' · ');
-    out.push(tile('battery', 'battery', batColor(val('battery')), nameOf('battery') + (pw === null ? '' : ` · ${w > 5 ? t('charging') : w < -5 ? t('discharging') : t('idle')}`), nf(val('battery')), unit, barOf(val('battery'), batColor(val('battery'))), sub, src.unknown));
+    const sub = p === 'bad' ? badTxt('power') : [runTxt(), sTxt].filter(Boolean).join(' · ');
+    out.push(tile('battery', 'battery', batColor(val('battery')), nameOf('battery') + (pw === null ? '' : ` · ${w > 5 ? t('charging') : w < -5 ? t('discharging') : t('idle')}`), nf(val('battery')), unit, barOf(val('battery'), batColor(val('battery'))), sub, src.unknown || p === 'bad'));
   } else if (p === 'ok') out.push(tile('power', 'battery', 'var(--c-bat)', nameOf('battery', t('power')), signed(val('power')), unitOf('power', 'W'), '', sTxt, src.unknown));
-  const SO = solarSum();
-  if (SO.ks.length === 2) {
-    const part = (k) => `<span class="nw">${nameOf(k)} ${st(k) === 'ok' ? `${nf(toW(val(k), unitOf(k, 'W')))}${NB}W` : t('offline')}</span>`;
-    if (SO.st === 'off') out.push(offTile('solar', 'sun', t('solar')));
-    else out.push(tile('solar', 'sun', 'var(--c-sun)', t('solar'), nf(SO.w), 'W', '', SO.ks.map(part).join(' · ')));
+  const SO = solarSum(), SE = solarToday(), day = SE.txt ? `<span class="nw">${SE.txt}</span>` : '', dayBad = SE.st === 'bad',
+    SN = twoSolar() ? t('solar') : nameOf(SE.k === 'solar2E' ? 'solar2' : 'solar');
+  if (SO.st === 'off' && SO.bad.length) out.push(badTile(SO.bad[0], 'sun', SO.ks.length === 2 ? t('solar') : nameOf(SO.bad[0]), badTxt(SO.bad[0])));
+  else if (SO.ks.length === 2) {
+    const part = (k) => `<span class="nw">${nameOf(k)} ${st(k) === 'ok' ? `${nf(toW(val(k), unitOf(k, 'W')))}${NB}W` : st(k) === 'bad' ? t('badShort').replace('{}', esc(unitOf(k, ''))) : t('offline')}</span>`;
+    if (SO.st === 'off') out.push(offTile('solar', 'sun', t('solar'), SE.st === 'ok' ? day : ''));
+    else out.push(tile('solar', 'sun', 'var(--c-sun)', t('solar'), nf(SO.w), 'W', '', [...SO.ks.map(part), dayBad ? SE.txt : day].filter(Boolean).join(' · '), SO.bad.length > 0 || dayBad));
   } else if (SO.ks.length === 1) {
     const k = SO.ks[0];
-    if (SO.st === 'off') out.push(offTile(k, 'sun', nameOf(k)));
-    else out.push(tile(k, 'sun', 'var(--c-sun)', nameOf(k), nf(val(k)), unitOf(k, 'W')));
-  }
-  if (src.charger === 'off') out.push(offTile(C.cfg.entities.charger ? 'charger' : 'chargerPower', 'plug', nameOf('charger')));
+    if (SO.st === 'off') out.push(offTile(k, 'sun', nameOf(k), SE.st === 'ok' ? day : ''));
+    else out.push(tile(k, 'sun', 'var(--c-sun)', nameOf(k), nf(val(k)), unitOf(k, 'W'), '', dayBad ? SE.txt : day, dayBad));
+  } else if (SE.st === 'ok') out.push(tile(SE.k, 'sun', 'var(--c-sun)', `${SN} ${t('today').replace('{}', '').trim()}`, SE.val, SE.unit));
+  else if (dayBad) out.push(badTile(SE.k, 'sun', SN, SE.txt));
+  else if (SE.st === 'off') out.push(offTile(SE.k, 'sun', SN));
+  const cpBad = st('chargerPower') === 'bad';
+  if (cpBad && st('charger') !== 'ok') out.push(badTile('chargerPower', 'plug', nameOf('charger'), badTxt('chargerPower')));
+  else if (src.charger === 'off') out.push(offTile(C.cfg.entities.charger ? 'charger' : 'chargerPower', 'plug', nameOf('charger')));
   else if (src.charger === 'ok') {
     const cpOk = st('chargerPower') === 'ok', swOk = st('charger') === 'ok';
     const v = cpOk ? nf(val('chargerPower')) : (val('charger') ? t('on') : t('off'));
-    const sub = src.chargerActive ? t('chCharging') : (swOk && val('charger') ? t(st('chargerPower') === 'off' ? 'chPowerOff' : 'chOnIdle') : (swOk ? t('off') : ''));
-    out.push(tile(cpOk ? 'chargerPower' : 'charger', 'plug', 'var(--c-grid)', nameOf('charger'), v, cpOk ? unitOf('chargerPower', 'W') : '', '', sub).replace(`data-tile="${cpOk ? 'chargerPower' : 'charger'}"`, 'data-tile="charger"'));
+    const sub = cpBad ? badTxt('chargerPower') : src.chargerActive ? t('chCharging') : (swOk && val('charger') ? t(st('chargerPower') === 'off' ? 'chPowerOff' : 'chOnIdle') : (swOk ? t('off') : ''));
+    out.push(tile(cpOk ? 'chargerPower' : 'charger', 'plug', 'var(--c-grid)', nameOf('charger'), v, cpOk ? unitOf('chargerPower', 'W') : '', '', sub, cpBad).replace(`data-tile="${cpOk ? 'chargerPower' : 'charger'}"`, 'data-tile="charger"'));
   }
   const f = st('fresh'), ff = frostOf('fresh');
   if (f === 'off') out.push(offTile('fresh', 'drop', nameOf('fresh')));
@@ -882,11 +948,31 @@ function tilesHTML() {
   else if (ti !== 'ok' && hu === 'ok') out.push(tile('humIn', 'hum', humHigh ? 'var(--c-warn)' : 'var(--c-out)', nameOf('humIn'), nf(val('humIn')), unitOf('humIn', '%'), '', humHigh ? `${t('humHigh')}, ${t('airOut')}` : '', true));
   for (const [k, icon, c] of [['tempOut', 'temp', 'var(--c-out)'], ['tempFridge', 'fridge', 'var(--c-cold)'], ['tempFreezer', 'snow', 'var(--c-cold)']]) {
     const s = st(k);
+    const lim = k === 'tempFridge' ? C.cfg.fridge_max : k === 'tempFreezer' ? C.cfg.freezer_max : null;
+    const warm = s === 'ok' && lim !== null && degC(k) > lim;
     if (s === 'off') out.push(offTile(k, icon, nameOf(k)));
-    else if (s === 'ok') out.push(tile(k, icon, c, nameOf(k), nf(val(k), 1), unitOf(k, '°C')));
+    else if (s === 'ok') out.push(tile(k, icon, warm ? 'var(--c-warn)' : c, nameOf(k), nf(val(k), 1), unitOf(k, '°C'), '', warm ? t('tooWarm') : '', warm));
   }
+  C.cfg.sensors.forEach((w, i) => { const h = ownTile(w, i); if (h) out.push(h); });
   return out;
 }
+const OWN_ICON = { temperature: 'temp', humidity: 'hum', moisture: 'hum', battery: 'battery', voltage: 'battery', water: 'drop', volume_storage: 'drop', power: 'plug', current: 'plug', energy: 'plug', gas: 'gas',
+  door: 'door', window: 'door', opening: 'door', garage_door: 'door' };
+function ownTile(w, i) {
+  const k = 'own' + i, s = C.hass.states[w.entity], a = (s && s.attributes) || {};
+  const icon = w.icon || a.icon, own = OWN_ICON[a.device_class] || 'gauge';
+  const ico = icon && hasHaIcon() ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : own;
+  const label = esc(w.name || a.friendly_name || w.entity);
+  if (isOff(s)) return C.cfg.offline === 'hide' ? '' : offTile(k, ico, label);
+  const n = numState(s.state);
+  if (n === null) return tile(k, ico, 'var(--c-sw)', label, `<span class="tx">${esc(C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state)}</span>`, '');
+  const reg = C.hass.entities && C.hass.entities[w.entity], d = decimalsOf(s.state, reg && reg.display_precision), unit = a.unit_of_measurement || '';
+  const lim = limitOf(n, w.min, w.max), lv = lim === 'low' ? w.min : w.max;
+  const sub = lim ? `${t(lim === 'low' ? 'tooLow' : 'tooHigh')} <span class="nw">(${t(lim === 'low' ? 'below' : 'above').replace('{}', `${nf(lv, decimalsOf(lv))}${unit ? NB + esc(unit) : ''}`)})</span>` : '';
+  const c = lim ? 'var(--c-warn)' : 'var(--c-sw)';
+  return tile(k, ico, c, label, nf(n, d), unit, unit === '%' && a.device_class !== 'humidity' ? barOf(n, c) : '', sub, true);
+}
+const hasHaIcon = () => typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
 const actBtn = (attrs, c, on, dis, ico, label, sub, cls = '') => `<button class="act ${on ? 'on' : ''} ${dis ? 'dis' : ''}" style="--c:${c}" data-a="toggle" ${attrs} ${dis ? 'disabled' : ''} aria-pressed="${!!on}"><span class="a-i">${ico}</span><span class="a-t">${label}<small class="${cls}">${sub}</small></span></button>`;
 function actsHTML() {
   const defs = [['pump', 'pump', 'var(--c-pump)'], ['lightIn', 'bulb', 'var(--c-light)'], ['lightOut', 'lamp', 'var(--c-light)'], ['charger', 'plug', 'var(--c-grid)']];
@@ -898,7 +984,7 @@ function actsHTML() {
     if (k === 'pump' && s === 'ok' && st('fresh') === 'ok' && val('fresh') <= 5) { sub = t('tankLow'); cls = 'warn'; }
     return actBtn(`data-k="${k}" data-fid="act-${k}"`, c, on, s === 'off', ic(icon, 17), nameOf(k), sub, cls);
   }).join('');
-  const haIcon = typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
+  const haIcon = hasHaIcon();
   return fixed + C.cfg.switches.map((w, i) => {
     const s = C.hass.states[w.entity], off = isOff(s), a = (s && s.attributes) || {};
     if (off && C.cfg.offline === 'hide') return '';
@@ -1136,10 +1222,12 @@ svg:not([data-small]) .only-small{display:none}
 .tile[data-mi]{cursor:pointer}
 .tile[data-mi]:hover{background:color-mix(in srgb,var(--secondary-text-color) 7%,transparent)}
 .t-i{grid-row:span 2;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.t-i ha-icon{--mdc-icon-size:19px;display:flex}
+.t-v .tx{font-size:15px}
 .t-l{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
 .t-v{font-size:19px;font-weight:500;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
 .t-v small{font-size:12px;font-weight:400;color:var(--secondary-text-color);margin-left:2px}
-.t-s{grid-column:2;font-size:11.5px;color:var(--secondary-text-color);overflow:hidden;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.t-s{grid-column:2;font-size:11.5px;color:var(--secondary-text-color);overflow:hidden;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 .t-s.warn{color:var(--c-warn)}
 .nw{white-space:nowrap}
 .t-b{grid-column:1/-1;height:4px;border-radius:2px;background:color-mix(in srgb,var(--secondary-text-color) 18%,transparent);overflow:hidden;margin-top:7px}
@@ -1284,7 +1372,10 @@ class CamperCard extends HTMLElement {
     for (const id of Object.values(c.entities)) { const s = h.states[id]; parts.push(s ? `${s.state}|${(s.attributes && s.attributes.unit_of_measurement) || ''}` : '-'); }
     const al = c.entities.alarm && h.states[c.entities.alarm];
     if (al) { const a = al.attributes || {}; parts.push(JSON.stringify([a.open_sensors, a.bypassed_sensors, a.delay, a.changed_by, a.code_format, a.code_arm_required, a.supported_features, al.last_changed])); }
-    for (const w of c.switches) { const s = h.states[w.entity]; parts.push(s ? `${s.state}|${(s.attributes && (s.attributes.friendly_name + s.attributes.icon)) || ''}` : '-'); }
+    for (const w of [...c.switches, ...c.sensors]) {
+      const s = h.states[w.entity], a = (s && s.attributes) || {};
+      parts.push(s ? `${s.state}|${a.friendly_name}|${a.icon}|${a.unit_of_measurement}` : '-');
+    }
     return parts.join(';');
   }
   _render() {
@@ -1423,16 +1514,18 @@ class CamperCard extends HTMLElement {
 const CARD_VERSION = VERSION;
 
 // ---- editor.js ----
-const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
+const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'solar_energy', 'solar2_energy', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
   'temp_inside', 'humidity_inside', 'temp_outside', 'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'pitch', 'roll', 'alarm'];
 const LV_FIELDS = ['track', 'base', 'max_wedge', 'steps', 'tolerance', 'invert_pitch', 'invert_roll', 'swap_axes', 'offset_pitch', 'offset_roll'];
 const TOP_FIELDS = ['name', 'vehicle', 'outline', 'show', 'offline', 'language', 'charger_min_power', 'charger_toggle', 'battery_capacity', 'battery_voltage',
-  'frost_temp', 'humidity_max'];
+  'frost_temp', 'humidity_max', 'fridge_max', 'freezer_max'];
 const NAME_FIELDS = NAME_KEYS.map((k) => 'name_' + k);
 const NUMERIC = { entity: { domain: ['sensor', 'input_number', 'number'] } };
 const ONOFF = { entity: { domain: ['switch', 'light', 'input_boolean'] } };
 const empty = (v) => v === undefined || v === null || v === '';
 const SLOTS = Array.from({ length: MAX_SWITCHES }, (_, i) => i + 1);
+const SN_SLOTS = Array.from({ length: MAX_SENSORS }, (_, i) => i + 1);
+const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
 
 function flattenConfig(cfg) {
   const d = {};
@@ -1443,16 +1536,15 @@ function flattenConfig(cfg) {
   if (empty(d.name_pump) && !empty(cfg.pump_name)) d.name_pump = cfg.pump_name;
   d.frost_warning = cfg.frost_warning !== false;
   d.alarm_controls = cfg.alarm_controls !== false;
-  (Array.isArray(cfg.switches) ? cfg.switches : []).slice(0, MAX_SWITCHES).forEach((s, i) => {
+  for (const [key, p, slots, props] of LISTS) (Array.isArray(cfg[key]) ? cfg[key] : []).slice(0, slots.length).forEach((s, i) => {
     const o = typeof s === 'string' ? { entity: s } : s || {};
     if (empty(o.entity)) return;
-    d[`sw${i + 1}`] = o.entity;
-    if (!empty(o.name)) d[`sw${i + 1}_name`] = o.name;
-    if (!empty(o.icon)) d[`sw${i + 1}_icon`] = o.icon;
+    d[p + (i + 1)] = o.entity;
+    for (const q of props) if (!empty(o[q])) d[`${p}${i + 1}_${q}`] = o[q];
   });
   return d;
 }
-const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'pump_name', 'frost_warning', 'alarm_controls']);
+const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'pump_name', 'frost_warning', 'alarm_controls']);
 function unflattenConfig(data, prev) {
   const out = { type: (prev && prev.type) || 'custom:camper-card' };
   if (prev) for (const k of Object.keys(prev)) if (!OWN.has(k)) out[k] = prev[k];
@@ -1466,25 +1558,27 @@ function unflattenConfig(data, prev) {
   if (Object.keys(names).length) out.names = names;
   if (data.frost_warning === false) out.frost_warning = false;
   if (data.alarm_controls === false) out.alarm_controls = false;
-  const sw = [];
-  for (const i of SLOTS) {
-    if (empty(data[`sw${i}`])) continue;
-    const o = { entity: data[`sw${i}`] }, n = data[`sw${i}_name`], ico = data[`sw${i}_icon`];
-    if (typeof n === 'string' && n.trim()) o.name = n.trim();
-    if (!empty(ico)) o.icon = ico;
-    sw.push(o);
+  for (const [key, p, slots, props] of LISTS) {
+    const l = [];
+    for (const i of slots) {
+      if (empty(data[p + i])) continue;
+      const o = { entity: data[p + i] };
+      for (const q of props) { const v = data[`${p}${i}_${q}`], w = typeof v === 'string' ? v.trim() : v; if (!empty(w)) o[q] = w; }
+      l.push(o);
+    }
+    if (l.length) out[key] = l;
   }
-  if (sw.length) out.switches = sw;
   return out;
 }
 
-function moveSwitch(cfg, i, d) {
-  const sw = normalizeConfig(cfg).switches.map((w) => ({ entity: w.entity, ...(w.name ? { name: w.name } : {}), ...(w.icon ? { icon: w.icon } : {}) }));
+function moveItem(cfg, key, i, d) {
+  const l = normalizeConfig(cfg)[key].map((w) => Object.fromEntries(Object.entries(w).filter(([, v]) => !empty(v))));
   const j = i + d;
-  if (!sw[i] || !sw[j]) return cfg;
-  [sw[i], sw[j]] = [sw[j], sw[i]];
-  return { ...JSON.parse(JSON.stringify(cfg)), switches: sw };
+  if (!l[i] || !l[j]) return cfg;
+  [l[i], l[j]] = [l[j], l[i]];
+  return { ...JSON.parse(JSON.stringify(cfg)), [key]: l };
 }
+const moveSwitch = (cfg, i, d) => moveItem(cfg, 'switches', i, d);
 
 const EditorBase = typeof HTMLElement === 'undefined' ? class {} : HTMLElement;
 class CamperCardEditor extends EditorBase {
@@ -1530,16 +1624,16 @@ class CamperCardEditor extends EditorBase {
       .ord span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .zero .ord button{padding:4px 12px}
       .warn{padding:12px;border-radius:8px;background:var(--warning-color,#ffa600);color:#000;font-size:13px}
-    </style><div id="form"></div><div class="zero" id="order" hidden></div><div class="zero" id="zero"></div>`;
+    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="zero"></div>`;
     this.shadowRoot.getElementById('zero').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'zero') this._setZero(); else if (b.dataset.a === 'reset') this._resetZero();
     });
-    this.shadowRoot.getElementById('order').addEventListener('click', (e) => {
+    this.shadowRoot.querySelectorAll('[data-l]').forEach((box) => box.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      const next = moveSwitch(this._config, +b.dataset.i, b.dataset.a === 'up' ? -1 : 1);
+      const next = moveItem(this._config, box.dataset.l, +b.dataset.i, b.dataset.a === 'up' ? -1 : 1);
       if (next !== this._config) { this._config = next; this._fire(next); this._update(); }
-    });
+    }));
     this._updateZero();
     this._updateOrder();
     const ok = await this._ensureForm();
@@ -1566,8 +1660,8 @@ class CamperCardEditor extends EditorBase {
       return L(c.vehicle === 'caravan' ? (V[c.outline].axles === 2 ? 'ed_base_tandem' : 'ed_base_caravan') : 'ed_base_wheels');
     }
     if (s.name.startsWith('name_')) { const k = s.name.slice(5); return k === 'gas2' ? `${L('gas')} 2` : k === 'solar2' ? `${L('solar')} 2` : L(ENTITY_KEYS[k]); }
-    const m = /^sw(\d)(?:_(name|icon))?$/.exec(s.name);
-    if (m) return `${L('ed_sw')} ${m[1]}${m[2] ? `: ${L('ed_sw_' + m[2])}` : ''}`;
+    const m = /^(sw|sn)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
+    if (m) return `${L('ed_' + m[1])} ${m[2]}${m[3] ? `: ${L('ed_sw_' + m[3])}` : ''}`;
     return s.title || L('ed_' + s.name);
   }
   _helper(s) {
@@ -1580,6 +1674,11 @@ class CamperCardEditor extends EditorBase {
     if (s.name === 'battery_capacity') return L('ed_capacity_help');
     if (s.name === 'frost_warning') return L('ed_frost_help');
     if (s.name === 'sw1') return L('ed_sw_help');
+    if (s.name === 'sn1') return L('ed_sn_help');
+    if (s.name === 'sn1_min') return L('ed_sn_min_help');
+    if (s.name === 'battery_power') return L('ed_power_help');
+    if (s.name === 'solar_energy') return L('ed_energy_help');
+    if (s.name === 'fridge_max') return L('ed_fridge_help');
     if (s.name === 'alarm') return L('ed_alarm_help');
     if (s.name === 'solar2') return L('ed_solar2_help');
     if (s.name === 'show') return L('ed_show_help');
@@ -1602,6 +1701,7 @@ class CamperCardEditor extends EditorBase {
       ], true),
       g('g_energy', [
         { name: 'battery', selector: NUMERIC }, { name: 'battery_power', selector: NUMERIC }, { name: 'solar', selector: NUMERIC }, { name: 'solar2', selector: NUMERIC },
+        { name: 'solar_energy', selector: NUMERIC }, ...(c.entities.solar2 || c.entities.solar2_energy ? [{ name: 'solar2_energy', selector: NUMERIC }] : []),
         { name: 'charger', selector: { entity: { domain: ['switch', 'input_boolean'] } } }, { name: 'charger_power', selector: NUMERIC },
         { name: 'charger_min_power', selector: num(0, 500, 1, 'W') }, { name: 'charger_toggle', selector: { boolean: {} } },
         { name: 'battery_capacity', selector: num(0, 2000, 1, 'Ah') }, { name: 'battery_voltage', selector: num(6, 60, 0.1, 'V') },
@@ -1614,7 +1714,8 @@ class CamperCardEditor extends EditorBase {
       ]),
       g('g_climate', [
         { name: 'temp_inside', selector: NUMERIC }, { name: 'humidity_inside', selector: NUMERIC }, { name: 'temp_outside', selector: NUMERIC },
-        { name: 'temp_fridge', selector: NUMERIC }, { name: 'temp_freezer', selector: NUMERIC },
+        { name: 'temp_fridge', selector: NUMERIC }, { name: 'fridge_max', selector: num(-10, 30, 0.5, '°C') },
+        { name: 'temp_freezer', selector: NUMERIC }, { name: 'freezer_max', selector: num(-40, 10, 0.5, '°C') },
         { name: 'humidity_max', selector: num(40, 100, 1, '%') },
         { name: 'frost_warning', selector: { boolean: {} } }, { name: 'frost_temp', selector: num(-10, 10, 0.5, '°C') },
       ]),
@@ -1625,6 +1726,11 @@ class CamperCardEditor extends EditorBase {
       g('g_extra', SLOTS.slice(0, Math.min(MAX_SWITCHES, c.switches.length + 1)).flatMap((i) => [
         { name: `sw${i}`, selector: { entity: { domain: ['switch', 'light', 'input_boolean', 'fan'] } } },
         { name: `sw${i}_name`, selector: { text: {} } }, { name: `sw${i}_icon`, selector: { icon: {} } },
+      ])),
+      g('g_sensors', SN_SLOTS.slice(0, Math.min(MAX_SENSORS, c.sensors.length + 1)).flatMap((i) => [
+        { name: `sn${i}`, selector: { entity: { domain: ['sensor', 'binary_sensor', 'input_number', 'number'] } } },
+        { name: `sn${i}_name`, selector: { text: {} } }, { name: `sn${i}_icon`, selector: { icon: {} } },
+        { name: `sn${i}_min`, selector: { number: { mode: 'box', step: 'any' } } }, { name: `sn${i}_max`, selector: { number: { mode: 'box', step: 'any' } } },
       ])),
       g('g_alarm', [
         { name: 'alarm', selector: { entity: { domain: ['alarm_control_panel'] } } }, { name: 'alarm_controls', selector: { boolean: {} } },
@@ -1654,13 +1760,12 @@ class CamperCardEditor extends EditorBase {
     this._updateZero();
     this._updateOrder();
   }
-  _updateOrder() {
-    const box = this.shadowRoot && this.shadowRoot.getElementById('order');
-    if (!box) return;
-    const L = this._L, sw = this._norm().switches, h = this._hass;
+  _updateOrder() { if (this.shadowRoot) this.shadowRoot.querySelectorAll('[data-l]').forEach((box) => this._orderBox(box)); }
+  _orderBox(box) {
+    const L = this._L, key = box.dataset.l, sw = this._norm()[key], h = this._hass;
     box.hidden = sw.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h3>${L('ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
+    box.innerHTML = `<h3>${L(key === 'sensors' ? 'ed_order_sn_title' : 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
       <button data-a="up" data-i="${i}" aria-label="${L('ed_up')}" title="${L('ed_up')}" ${i ? '' : 'disabled'}>↑</button>
       <button data-a="down" data-i="${i}" aria-label="${L('ed_down')}" title="${L('ed_down')}" ${i < sw.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
     box.querySelectorAll('[data-nm]').forEach((e) => {

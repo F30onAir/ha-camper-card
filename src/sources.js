@@ -48,6 +48,31 @@ const W_KEYS = ['power', 'solar', 'solar2', 'chargerPower'];
 export const inW = (k, v, unit) => (W_KEYS.includes(k) && String(unit || '').trim() === 'kW' ? [v * 1000, 'W'] : [v, unit]);
 
 /**
+ * Einheiten, die sicher keine Leistung sind: Energie (Wh, kWh …), Ladung (Ah), Spannung und Prozent. Wer so einen Sensor als
+ * Leistung zuweist, bekommt einen Hinweis statt falscher Werte (Issue #19). Unbekannte Schreibweisen gelten weiter als W.
+ */
+export const badPowerUnit = (unit) => /^([mkMG]?Wh|m?Ah|m?V|%)$/i.test(String(unit || '').trim());
+/** Energie in kWh. Ohne Einheit gilt kWh, bei jeder anderen Einheit ist das Ergebnis null. */
+export function toKWh(v, unit) {
+  const f = { '': 1, kwh: 1, wh: 0.001, mwh: 1000 }[String(unit || '').trim().toLowerCase()];
+  return f === undefined ? null : v * f;
+}
+/** Prüft beim Einlesen, ob die Einheit zum Feld passt: Leistungsfelder brauchen Leistung, Ertragsfelder Energie. */
+export const unitFits = (k, unit) => (W_KEYS.includes(k) ? !badPowerUnit(unit) : k === 'solarE' || k === 'solar2E' ? toKWh(1, unit) !== null : true);
+
+/* Eigene Sensoren (sensors:) können alles Mögliche liefern, auch Text oder Zeitpunkte. */
+/** Zahl aus einem Zustand oder null. parseFloat reicht nicht: „2026-12-26T08:00“ wäre sonst 2026. */
+export const numState = (s) => (/^\s*[+-]?\d+(\.\d+)?(e[+-]?\d+)?\s*$/i.test(String(s)) ? Number(s) : null);
+/** Nachkommastellen: Einstellung aus Home Assistant, sonst so viele, wie der Sensor liefert, höchstens zwei. */
+export function decimalsOf(state, precision) {
+  if (Number.isInteger(precision) && precision >= 0) return Math.min(precision, 6);
+  const m = /\.(\d+)/.exec(String(state));
+  return m ? Math.min(2, m[1].length) : 0;
+}
+/** Warnschwellen: 'low' unter min, 'high' über max, sonst ''. null heißt keine Schwelle. */
+export const limitOf = (v, min, max) => (min !== null && v < min ? 'low' : max !== null && v > max ? 'high' : '');
+
+/**
  * Summe mehrerer Solarquellen (z. B. Dach und Solartasche) in W.
  * parts: [{ st, v, unit }] mit st 'none', 'off' oder 'ok'. Offline-Quellen zählen nicht mit.
  * Ergebnis { st, w }: 'none' ohne Quelle, 'off' wenn keine Quelle einen Wert hat, sonst 'ok'.

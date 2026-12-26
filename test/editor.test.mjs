@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flattenConfig, unflattenConfig, moveSwitch } from '../src/editor.js';
+import { flattenConfig, unflattenConfig, moveSwitch, moveItem } from '../src/editor.js';
 
 const cfg = {
   type: 'custom:camper-card', name: 'Wohnwagen', vehicle: 'caravan', outline: 'caravan_round',
@@ -139,4 +139,33 @@ test('Editor 0.5.1: Anzeige übersteht das Formular, Schalter lassen sich versch
   assert.equal(up.name, cfg.name); // Rest bleibt
   // Neue Reihenfolge übersteht das Formular
   assert.deepEqual(unflattenConfig(flattenConfig(up), up).switches.map((w) => w.entity), ['switch.b', 'switch.a', 'switch.c']);
+});
+
+test('Editor 0.6: Eigene Sensoren, Grenzen und Solarertrag überstehen das Formular', () => {
+  const c = { ...cfg, fridge_max: 8, freezer_max: -12, entities: { ...cfg.entities, solar_energy: 'sensor.day' },
+    sensors: [{ entity: 'sensor.start', name: 'Starter', icon: 'mdi:car-battery', min: 12.2 }, 'binary_sensor.door', { entity: 'sensor.t', min: 0, max: 30 }] };
+  const flat = flattenConfig(c);
+  assert.equal(flat.sn1, 'sensor.start');
+  assert.equal(flat.sn1_min, 12.2);
+  assert.equal(flat.sn2, 'binary_sensor.door');
+  assert.equal(flat.sn3_min, 0);
+  assert.equal(flat.freezer_max, -12);
+  const back = unflattenConfig(flat, c);
+  assert.deepEqual(back.sensors, [{ entity: 'sensor.start', name: 'Starter', icon: 'mdi:car-battery', min: 12.2 }, { entity: 'binary_sensor.door' }, { entity: 'sensor.t', min: 0, max: 30 }]);
+  assert.equal(back.fridge_max, 8);
+  assert.equal(back.entities.solar_energy, 'sensor.day');
+  // Leeren entfernt: Schwelle, Sensor und Grenze
+  const b2 = unflattenConfig({ ...flat, sn1_min: undefined, sn2: '', fridge_max: undefined }, c);
+  assert.deepEqual(b2.sensors.map((x) => x.entity), ['sensor.start', 'sensor.t']);
+  assert.equal('min' in b2.sensors[0], false);
+  assert.equal('fridge_max' in b2, false);
+  assert.equal('sensors' in unflattenConfig(flattenConfig(cfg), cfg), false);
+});
+
+test('Editor 0.6: Sensoren verschieben behält Schwellen, Schalter bleiben unberührt', () => {
+  const c = { ...cfg, switches: ['switch.a', 'switch.b'], sensors: [{ entity: 'sensor.a', min: 0 }, { entity: 'sensor.b', name: 'B' }] };
+  const n = moveItem(c, 'sensors', 1, -1);
+  assert.deepEqual(n.sensors, [{ entity: 'sensor.b', name: 'B' }, { entity: 'sensor.a', min: 0 }]);
+  assert.deepEqual(n.switches, c.switches);
+  assert.equal(moveItem(c, 'sensors', 0, -1), c);
 });

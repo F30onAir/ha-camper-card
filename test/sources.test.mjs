@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chargeSources, sourceKey, solarTotal, toW, inW } from '../src/sources.js';
+import { chargeSources, sourceKey, solarTotal, toW, inW, badPowerUnit, unitFits, toKWh, numState, decimalsOf, limitOf } from '../src/sources.js';
 
 const ok = { power: 'ok', solar: 'ok', charger: 'ok', chargerPower: 'ok' };
 const run = (v, st = ok, min = 10) => sourceKey(chargeSources(st, v, min));
@@ -125,4 +125,44 @@ test('0.5.1: Batterieleistung in A zählt für die Ladeerkennung in W', async ()
   // 3 A Laden sind gut 38 W: das ist Laden, nicht Ruhe
   const s = chargeSources({ power: 'ok', solar: 'ok', charger: 'none', chargerPower: 'none' }, { power: powerW(3, 'A', 12.8), solar: 60 }, 10);
   assert.equal(sourceKey(s), 'solar');
+});
+
+test('0.6: Energie, Ladung, Spannung und Prozent sind keine Leistung (Issue #19)', () => {
+  for (const u of ['kWh', 'Wh', 'MWh', 'kwh', ' kWh ', 'Ah', 'mAh', 'V', 'mV', '%']) assert.equal(badPowerUnit(u), true, u);
+  // Alles andere gilt weiter wie bisher, auch fehlende und ungewohnte Einheiten
+  for (const u of ['W', 'kW', 'mW', 'A', 'mA', 'VA', '', undefined, null, 'Watt']) assert.equal(badPowerUnit(u), false, String(u));
+  for (const k of ['power', 'solar', 'solar2', 'chargerPower']) { assert.equal(unitFits(k, 'kWh'), false); assert.equal(unitFits(k, 'W'), true); }
+  assert.equal(unitFits('fresh', '%'), true);
+  assert.equal(unitFits('solarE', 'W'), false);
+  assert.equal(unitFits('solar2E', 'Wh'), true);
+});
+test('0.6: Leistung mit falscher Einheit zählt nicht als Laden', () => {
+  const s = chargeSources({ power: 'bad', solar: 'ok', charger: 'none', chargerPower: 'none' }, { power: NaN, solar: 0 }, 10);
+  assert.equal(s.batCharging, false);
+  assert.equal(s.unknown, false);
+  // Messung des Ladegeräts unbrauchbar: Der Schalter allein bestätigt kein Laden
+  assert.equal(chargeSources({ power: 'ok', solar: 'none', charger: 'ok', chargerPower: 'bad' }, { power: 80, charger: true }, 10).chargerActive, false);
+});
+test('0.6: Solarertrag in kWh', () => {
+  assert.equal(toKWh(1.2, 'kWh'), 1.2);
+  assert.equal(toKWh(850, 'Wh'), 0.85);
+  assert.equal(toKWh(0.002, 'MWh'), 2);
+  assert.equal(toKWh(3, ''), 3);
+  assert.equal(toKWh(3, 'W'), null);
+});
+test('0.6: Eigene Sensoren: Zahl, Text, Nachkommastellen und Schwellen', () => {
+  assert.equal(numState('12.84'), 12.84);
+  assert.equal(numState('-3'), -3);
+  assert.equal(numState('1.5e2'), 150);
+  for (const x of ['on', '', ' ', '2026-12-26T08:00:00+00:00', '12:30', '0x10', '5 L']) assert.equal(numState(x), null, x);
+  assert.equal(decimalsOf('12.8437', undefined), 2);
+  assert.equal(decimalsOf('12.8'), 1);
+  assert.equal(decimalsOf('12'), 0);
+  assert.equal(decimalsOf('12.8437', 1), 1);
+  assert.equal(decimalsOf('12.8437', 0), 0);
+  assert.equal(limitOf(12.1, 12.2, null), 'low');
+  assert.equal(limitOf(12.2, 12.2, null), '');
+  assert.equal(limitOf(31, null, 30), 'high');
+  assert.equal(limitOf(-1, 0, null), 'low'); // 0 ist eine echte Schwelle
+  assert.equal(limitOf(5, null, null), '');
 });

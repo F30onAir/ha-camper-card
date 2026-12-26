@@ -2,7 +2,7 @@
 import { STRINGS, langOf } from './i18n.js';
 import { V, TYPE_NAME } from './vehicles.js';
 import { DEG, calcLeveling, round5, nearestStep, toDegrees, correctTilt } from './leveling.js';
-import { chargeSources, batteryHours, solarTotal, toW, inW, powerW } from './sources.js';
+import { chargeSources, batteryHours, solarTotal, toW, inW, powerW, unitFits, toKWh, numState, decimalsOf, limitOf } from './sources.js';
 import { AL_MODES, alarmModes, alarmKind, alarmNeedsCode, openSensors, isAlarmo, alarmRemaining, forceMode, alarmCall } from './alarm.js';
 import { normalizeConfig, ENTITY_KEYS, CFG_OF, BOOL_KEYS } from './config.js';
 
@@ -67,7 +67,7 @@ function runTxt() {
   return r ? t(r.charging ? 'runFull' : 'runLeft').replace('{}', dur(r.hours)) : '';
 }
 
-/** Liest die zugewiesenen Entitäten: Zustand je Schlüssel ('none', 'off', 'ok'), Werte und Einheiten. */
+/** Liest die zugewiesenen Entitäten: Zustand je Schlüssel ('none', 'off', 'ok', 'bad' bei unpassender Einheit), Werte und Einheiten. */
 function readStates(hass, cfg) {
   const out = { st: {}, v: {}, unit: {}, al: null };
   for (const [ck, k] of Object.entries(ENTITY_KEYS)) {
@@ -79,7 +79,9 @@ function readStates(hass, cfg) {
     if (BOOL_KEYS.has(k)) { out.st[k] = 'ok'; out.v[k] = s.state === 'on'; continue; }
     const n = parseFloat(s.state);
     if (!Number.isFinite(n)) { out.st[k] = 'off'; continue; }
-    out.st[k] = 'ok'; [out.v[k], out.unit[k]] = inW(k, n, s.attributes && s.attributes.unit_of_measurement);
+    const u = s.attributes && s.attributes.unit_of_measurement;
+    if (!unitFits(k, u)) { out.st[k] = 'bad'; out.unit[k] = u; continue; }
+    out.st[k] = 'ok'; [out.v[k], out.unit[k]] = inW(k, n, u);
   }
   for (const [k, ak] of [['gas', 'gas_availability'], ['gas2', 'gas2_availability']]) {
     const ga = cfg.entities[ak];
@@ -107,6 +109,8 @@ const IC = {
   power: '<path d="M12 3.5v8"/><path d="M7 6.8a7 7 0 1 0 10 0"/>',
   shield: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.9 7 9.5 4.1-1.6 7-5.3 7-9.5V6z"/>',
 };
+IC.gauge = '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="M12 14l4-4.5"/><circle cx="12" cy="14" r="1.4"/>';
+IC.door = '<path d="M7 21V4h10v17M4 21h16"/><path d="M14 12.5v.1"/>';
 IC.shieldOk = IC.shield + '<path d="M9 12l2.2 2.2L15.5 10"/>';
 IC.shieldAl = IC.shield + '<path d="M12 8v4.5M12 15.6v.1"/>';
 const ic = (n, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
@@ -226,11 +230,11 @@ function batEl(b, p, state, charging) {
     ${rr(bx, by, bw, bh, 5, 'fill="url(#gBat)" stroke="var(--frame)" stroke-width="1"')}${rr(bx + 5, by + 3, bw - 10, 2, 1, 'fill="#fff" opacity=".18"')}
     ${rr(wx, wy, ww, wh, 3, 'fill="var(--tank)"')}${fill}${bolt}${lbl}`;
 }
-function solarEl(d, state, w, unit) {
+function solarEl(d, state, w, unit, bad) {
   const s = d.solar, x = s.x, y = s.y, wd = s.w, on = state === 'ok' && toW(w, unit) > 5, dx = 14, hg = 12;
   let cells = ''; for (let i = 1; i < 6; i++) { const px = x + wd * i / 6; cells += `<line x1="${px}" y1="${y - 2}" x2="${px - dx}" y2="${y - 2 - hg}"/>`; }
   const rot = s.rot ? `transform="rotate(${s.rot} ${x} ${y})"` : '';
-  const lbl = state === 'off' ? t('offline') : `${nf(w)} ${esc(unit)}`;
+  const lbl = state === 'off' ? (bad ? '–' : t('offline')) : `${nf(w)} ${esc(unit)}`;
   return `<g ${rot}><path d="M${x + 6} ${y} L${x + 6} ${y - 3} M${x + wd - 8} ${y} L${x + wd - 8} ${y - 3}" stroke="var(--metal)" stroke-width="3"/>
     <path d="M${x} ${y - 2} L${x + wd} ${y - 2} L${x + wd - dx} ${y - 2 - hg} L${x - dx} ${y - 2 - hg} Z" fill="${state === 'off' ? 'var(--cut-line)' : 'url(#gSolar)'}" stroke="var(--rim-2)" stroke-width="1.6" stroke-linejoin="round"/>
     <g stroke="rgba(255,255,255,.28)" stroke-width=".9">${cells}<line x1="${x - dx / 2}" y1="${y - 2 - hg / 2}" x2="${x + wd - dx / 2}" y2="${y - 2 - hg / 2}"/></g>
@@ -242,8 +246,18 @@ function solarEl(d, state, w, unit) {
 function solarSum() {
   const ks = ['solar', 'solar2'].filter((k) => st(k) !== 'none');
   const r = solarTotal(ks.map((k) => ({ st: st(k), v: val(k), unit: unitOf(k, 'W') })));
-  const one = ks.length === 1 && r.st === 'ok';
-  return { ...r, ks, show: one ? val(ks[0]) : r.w, unit: one ? unitOf(ks[0], 'W') : 'W' };
+  const one = ks.length === 1 && r.st === 'ok', bad = ks.filter((k) => st(k) === 'bad');
+  return { ...r, ks, bad, show: one ? val(ks[0]) : r.w, unit: one ? unitOf(ks[0], 'W') : 'W' };
+}
+/* Solarertrag heute als „heute 1,2 kWh“, bei zwei Quellen die Summe. Offline-Quellen zählen nicht mit. Ergebnis { txt, val, unit, st }. */
+function solarToday() {
+  const ks = ['solarE', 'solar2E'].filter((k) => st(k) !== 'none'), ok = ks.filter((k) => st(k) === 'ok'), bad = ks.find((k) => st(k) === 'bad');
+  if (!ks.length) return { st: 'none', txt: '' };
+  if (bad) return { st: 'bad', k: bad, txt: t('badEnergy').replace('{}', esc(unitOf(bad, ''))) };
+  if (!ok.length) return { st: 'off', k: ks[0], txt: t('today').replace('{}', t('offline')) };
+  const e = ok.reduce((s, k) => s + toKWh(val(k), unitOf(k, '')), 0), wh = Math.abs(e) < 1;
+  const v = wh ? nf(e * 1000) : nf(e, 1), unit = wh ? 'Wh' : 'kWh';
+  return { st: 'ok', k: ok[0], val: v, unit, txt: t('today').replace('{}', `${v}${NB}${unit}`) };
 }
 /* Batterieleistung in W für Schwellen und Ladeerkennung. Die Anzeige bleibt in der Einheit des Sensors (etwa A). */
 const batW = () => powerW(val('power'), unitOf('power', 'W'), C.cfg.battery_voltage);
@@ -335,7 +349,7 @@ function vehicleEl(d) {
   bottles.forEach((k, j) => { const g = st(k); s += gasEl(j + 1, gbox[j], g === 'ok' ? pct(k) : 0, g, g === 'ok' && val(k) <= 15); });
   if (src.charger !== 'none') s += inletEl(d, src.chargerActive);
   if (bat !== 'none') s += batEl(d.bat, bat === 'ok' ? pct('battery') : 0, bat, src.batCharging);
-  if (sol !== 'none') s += solarEl(d, sol, sol === 'ok' ? SO.show : 0, SO.unit);
+  if (sol !== 'none') s += solarEl(d, sol, sol === 'ok' ? SO.show : 0, SO.unit, SO.bad.length > 0);
   if (bat !== 'none' && src.batCharging) {
     if (src.solarActive) s += `<path class="flow" data-flow="solar" d="${d.flow}"/>`;
     if (src.chargerActive) s += `<path class="flow c" data-flow="charger" d="${d.cflow}"/>`;
@@ -395,39 +409,54 @@ function sideMiniSVG() {
 
 /* ---------- Übersicht ---------- */
 const barOf = (p, c) => `<div class="t-b"><i style="width:${clamp(p, 0, 100)}%;background:${c}"></i></div>`;
-const miOf = (k) => { const id = C.cfg.entities[CFG_OF[k]]; return id ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ''; };
+/* Eigene Sensoren haben die Kachel-Schlüssel own0, own1 … */
+const ownOf = (k) => { const m = /^own(\d)$/.exec(k); return m ? C.cfg.sensors[+m[1]] : null; };
+const miOf = (k) => { const o = ownOf(k), id = o ? o.entity : C.cfg.entities[CFG_OF[k]]; return id ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ''; };
+/* icon ist ein Name aus IC oder fertiges Markup (ha-icon). */
+const tIcon = (i) => (i[0] === '<' ? i : ic(i, 19));
 function tile(k, icon, color, label, v, unit, bar, sub, subWarn) {
-  return `<div class="tile" style="--c:${color}" data-tile="${k}"${miOf(k)}><span class="t-i">${ic(icon, 19)}</span><span class="t-l">${label}</span><span class="t-v">${v}${unit ? `<small>${esc(unit)}</small>` : ''}</span>${sub ? `<span class="t-s${subWarn ? ' warn' : ''}" data-sub="${k}">${sub}</span>` : ''}${bar || ''}</div>`;
+  return `<div class="tile" style="--c:${color}" data-tile="${k}"${miOf(k)}><span class="t-i">${tIcon(icon)}</span><span class="t-l">${label}</span><span class="t-v">${v}${unit ? `<small>${esc(unit)}</small>` : ''}</span>${sub ? `<span class="t-s${subWarn ? ' warn' : ''}" data-sub="${k}">${sub}</span>` : ''}${bar || ''}</div>`;
 }
-const offTile = (k, icon, label) => `<div class="tile off" data-tile="${k}"${miOf(k)}><span class="t-i">${ic(icon, 19)}</span><span class="t-l">${label}</span><span class="t-v">${t('offline')}</span></div>`;
+const offTile = (k, icon, label, sub) => `<div class="tile off" data-tile="${k}"${miOf(k)}><span class="t-i">${tIcon(icon)}</span><span class="t-l">${label}</span><span class="t-v">${t('offline')}</span>${sub ? `<span class="t-s" data-sub="${k}">${sub}</span>` : ''}</div>`;
+/* Unpassender Sensor zugewiesen, zum Beispiel ein Energiezähler als Leistung. Wird auch bei offline: hide gezeigt, denn das muss man korrigieren. */
+const badTile = (k, icon, label, hint) => `<div class="tile off" data-tile="${k}"${miOf(k)}><span class="t-i">${tIcon(icon)}</span><span class="t-l">${label}</span><span class="t-v">${t('chkSensor')}</span><span class="t-s warn" data-sub="${k}">${hint}</span></div>`;
+const badTxt = (k) => t('badPower').replace('{}', esc(unitOf(k, '')));
 const signed = (v, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v), d);
 function tilesHTML() {
   const out = [];
   const b = st('battery'), p = st('power'), src = sources(), sTxt = srcText(src);
-  if (b === 'off' || (b === 'none' && p === 'off')) out.push(offTile(b === 'off' ? 'battery' : 'power', 'battery', nameOf('battery')));
+  if (b === 'none' && p === 'bad') out.push(badTile('power', 'battery', nameOf('battery'), badTxt('power')));
+  else if (b === 'off' || (b === 'none' && p === 'off')) out.push(offTile(b === 'off' ? 'battery' : 'power', 'battery', nameOf('battery')));
   else if (b === 'ok') {
     const pw = p === 'ok' ? val('power') : null;
     const pu = unitOf('power', 'W'), unit = pw === null ? '%' : `% · ${signed(pw, /A/.test(pu) && Math.abs(pw) < 100 ? 1 : 0)} ${pu}`, w = pw === null ? 0 : batW();
-    const sub = [runTxt(), sTxt].filter(Boolean).join(' · ');
-    out.push(tile('battery', 'battery', batColor(val('battery')), nameOf('battery') + (pw === null ? '' : ` · ${w > 5 ? t('charging') : w < -5 ? t('discharging') : t('idle')}`), nf(val('battery')), unit, barOf(val('battery'), batColor(val('battery'))), sub, src.unknown));
+    const sub = p === 'bad' ? badTxt('power') : [runTxt(), sTxt].filter(Boolean).join(' · ');
+    out.push(tile('battery', 'battery', batColor(val('battery')), nameOf('battery') + (pw === null ? '' : ` · ${w > 5 ? t('charging') : w < -5 ? t('discharging') : t('idle')}`), nf(val('battery')), unit, barOf(val('battery'), batColor(val('battery'))), sub, src.unknown || p === 'bad'));
   } else if (p === 'ok') out.push(tile('power', 'battery', 'var(--c-bat)', nameOf('battery', t('power')), signed(val('power')), unitOf('power', 'W'), '', sTxt, src.unknown));
   // Solar: bei zwei Quellen eine Kachel mit der Summe und beiden Werten darunter.
-  const SO = solarSum();
-  if (SO.ks.length === 2) {
-    const part = (k) => `<span class="nw">${nameOf(k)} ${st(k) === 'ok' ? `${nf(toW(val(k), unitOf(k, 'W')))}${NB}W` : t('offline')}</span>`;
-    if (SO.st === 'off') out.push(offTile('solar', 'sun', t('solar')));
-    else out.push(tile('solar', 'sun', 'var(--c-sun)', t('solar'), nf(SO.w), 'W', '', SO.ks.map(part).join(' · ')));
+  // Der Ertrag von heute steht in derselben Kachel, ohne Leistungssensor bekommt er eine eigene.
+  const SO = solarSum(), SE = solarToday(), day = SE.txt ? `<span class="nw">${SE.txt}</span>` : '', dayBad = SE.st === 'bad',
+    SN = twoSolar() ? t('solar') : nameOf(SE.k === 'solar2E' ? 'solar2' : 'solar');
+  if (SO.st === 'off' && SO.bad.length) out.push(badTile(SO.bad[0], 'sun', SO.ks.length === 2 ? t('solar') : nameOf(SO.bad[0]), badTxt(SO.bad[0])));
+  else if (SO.ks.length === 2) {
+    const part = (k) => `<span class="nw">${nameOf(k)} ${st(k) === 'ok' ? `${nf(toW(val(k), unitOf(k, 'W')))}${NB}W` : st(k) === 'bad' ? t('badShort').replace('{}', esc(unitOf(k, ''))) : t('offline')}</span>`;
+    if (SO.st === 'off') out.push(offTile('solar', 'sun', t('solar'), SE.st === 'ok' ? day : ''));
+    else out.push(tile('solar', 'sun', 'var(--c-sun)', t('solar'), nf(SO.w), 'W', '', [...SO.ks.map(part), dayBad ? SE.txt : day].filter(Boolean).join(' · '), SO.bad.length > 0 || dayBad));
   } else if (SO.ks.length === 1) {
     const k = SO.ks[0];
-    if (SO.st === 'off') out.push(offTile(k, 'sun', nameOf(k)));
-    else out.push(tile(k, 'sun', 'var(--c-sun)', nameOf(k), nf(val(k)), unitOf(k, 'W')));
-  }
-  if (src.charger === 'off') out.push(offTile(C.cfg.entities.charger ? 'charger' : 'chargerPower', 'plug', nameOf('charger')));
+    if (SO.st === 'off') out.push(offTile(k, 'sun', nameOf(k), SE.st === 'ok' ? day : ''));
+    else out.push(tile(k, 'sun', 'var(--c-sun)', nameOf(k), nf(val(k)), unitOf(k, 'W'), '', dayBad ? SE.txt : day, dayBad));
+  } else if (SE.st === 'ok') out.push(tile(SE.k, 'sun', 'var(--c-sun)', `${SN} ${t('today').replace('{}', '').trim()}`, SE.val, SE.unit));
+  else if (dayBad) out.push(badTile(SE.k, 'sun', SN, SE.txt));
+  else if (SE.st === 'off') out.push(offTile(SE.k, 'sun', SN));
+  const cpBad = st('chargerPower') === 'bad';
+  if (cpBad && st('charger') !== 'ok') out.push(badTile('chargerPower', 'plug', nameOf('charger'), badTxt('chargerPower')));
+  else if (src.charger === 'off') out.push(offTile(C.cfg.entities.charger ? 'charger' : 'chargerPower', 'plug', nameOf('charger')));
   else if (src.charger === 'ok') {
     const cpOk = st('chargerPower') === 'ok', swOk = st('charger') === 'ok';
     const v = cpOk ? nf(val('chargerPower')) : (val('charger') ? t('on') : t('off'));
-    const sub = src.chargerActive ? t('chCharging') : (swOk && val('charger') ? t(st('chargerPower') === 'off' ? 'chPowerOff' : 'chOnIdle') : (swOk ? t('off') : ''));
-    out.push(tile(cpOk ? 'chargerPower' : 'charger', 'plug', 'var(--c-grid)', nameOf('charger'), v, cpOk ? unitOf('chargerPower', 'W') : '', '', sub).replace(`data-tile="${cpOk ? 'chargerPower' : 'charger'}"`, 'data-tile="charger"'));
+    const sub = cpBad ? badTxt('chargerPower') : src.chargerActive ? t('chCharging') : (swOk && val('charger') ? t(st('chargerPower') === 'off' ? 'chPowerOff' : 'chOnIdle') : (swOk ? t('off') : ''));
+    out.push(tile(cpOk ? 'chargerPower' : 'charger', 'plug', 'var(--c-grid)', nameOf('charger'), v, cpOk ? unitOf('chargerPower', 'W') : '', '', sub, cpBad).replace(`data-tile="${cpOk ? 'chargerPower' : 'charger'}"`, 'data-tile="charger"'));
   }
   const f = st('fresh'), ff = frostOf('fresh');
   if (f === 'off') out.push(offTile('fresh', 'drop', nameOf('fresh')));
@@ -452,11 +481,34 @@ function tilesHTML() {
   else if (ti !== 'ok' && hu === 'ok') out.push(tile('humIn', 'hum', humHigh ? 'var(--c-warn)' : 'var(--c-out)', nameOf('humIn'), nf(val('humIn')), unitOf('humIn', '%'), '', humHigh ? `${t('humHigh')}, ${t('airOut')}` : '', true));
   for (const [k, icon, c] of [['tempOut', 'temp', 'var(--c-out)'], ['tempFridge', 'fridge', 'var(--c-cold)'], ['tempFreezer', 'snow', 'var(--c-cold)']]) {
     const s = st(k);
+    // „zu warm“ nur, wenn im Editor eine Grenze steht (fridge_max, freezer_max in °C).
+    const lim = k === 'tempFridge' ? C.cfg.fridge_max : k === 'tempFreezer' ? C.cfg.freezer_max : null;
+    const warm = s === 'ok' && lim !== null && degC(k) > lim;
     if (s === 'off') out.push(offTile(k, icon, nameOf(k)));
-    else if (s === 'ok') out.push(tile(k, icon, c, nameOf(k), nf(val(k), 1), unitOf(k, '°C')));
+    else if (s === 'ok') out.push(tile(k, icon, warm ? 'var(--c-warn)' : c, nameOf(k), nf(val(k), 1), unitOf(k, '°C'), '', warm ? t('tooWarm') : '', warm));
   }
+  C.cfg.sensors.forEach((w, i) => { const h = ownTile(w, i); if (h) out.push(h); });
   return out;
 }
+/* Eigener Sensor: Zahl mit Einheit und Warnschwellen, sonst der Text aus Home Assistant (zum Beispiel „Offen“ bei einem Türkontakt).
+   Name und Symbol aus der Konfiguration, sonst aus Home Assistant, sonst ein passendes eigenes Symbol. */
+const OWN_ICON = { temperature: 'temp', humidity: 'hum', moisture: 'hum', battery: 'battery', voltage: 'battery', water: 'drop', volume_storage: 'drop', power: 'plug', current: 'plug', energy: 'plug', gas: 'gas',
+  door: 'door', window: 'door', opening: 'door', garage_door: 'door' };
+function ownTile(w, i) {
+  const k = 'own' + i, s = C.hass.states[w.entity], a = (s && s.attributes) || {};
+  const icon = w.icon || a.icon, own = OWN_ICON[a.device_class] || 'gauge';
+  const ico = icon && hasHaIcon() ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : own;
+  const label = esc(w.name || a.friendly_name || w.entity);
+  if (isOff(s)) return C.cfg.offline === 'hide' ? '' : offTile(k, ico, label);
+  const n = numState(s.state);
+  if (n === null) return tile(k, ico, 'var(--c-sw)', label, `<span class="tx">${esc(C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state)}</span>`, '');
+  const reg = C.hass.entities && C.hass.entities[w.entity], d = decimalsOf(s.state, reg && reg.display_precision), unit = a.unit_of_measurement || '';
+  const lim = limitOf(n, w.min, w.max), lv = lim === 'low' ? w.min : w.max;
+  const sub = lim ? `${t(lim === 'low' ? 'tooLow' : 'tooHigh')} <span class="nw">(${t(lim === 'low' ? 'below' : 'above').replace('{}', `${nf(lv, decimalsOf(lv))}${unit ? NB + esc(unit) : ''}`)})</span>` : '';
+  const c = lim ? 'var(--c-warn)' : 'var(--c-sw)';
+  return tile(k, ico, c, label, nf(n, d), unit, unit === '%' && a.device_class !== 'humidity' ? barOf(n, c) : '', sub, true);
+}
+const hasHaIcon = () => typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
 const actBtn = (attrs, c, on, dis, ico, label, sub, cls = '') => `<button class="act ${on ? 'on' : ''} ${dis ? 'dis' : ''}" style="--c:${c}" data-a="toggle" ${attrs} ${dis ? 'disabled' : ''} aria-pressed="${!!on}"><span class="a-i">${ico}</span><span class="a-t">${label}<small class="${cls}">${sub}</small></span></button>`;
 function actsHTML() {
   const defs = [['pump', 'pump', 'var(--c-pump)'], ['lightIn', 'bulb', 'var(--c-light)'], ['lightOut', 'lamp', 'var(--c-light)'], ['charger', 'plug', 'var(--c-grid)']];
@@ -469,7 +521,7 @@ function actsHTML() {
     return actBtn(`data-k="${k}" data-fid="act-${k}"`, c, on, s === 'off', ic(icon, 17), nameOf(k), sub, cls);
   }).join('');
   // Frei belegbare Schalter: Name aus der Konfiguration, sonst aus Home Assistant. Symbol über ha-icon, sonst ein eigenes.
-  const haIcon = typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
+  const haIcon = hasHaIcon();
   return fixed + C.cfg.switches.map((w, i) => {
     const s = C.hass.states[w.entity], off = isOff(s), a = (s && s.attributes) || {};
     if (off && C.cfg.offline === 'hide') return '';
@@ -714,10 +766,12 @@ svg:not([data-small]) .only-small{display:none}
 .tile[data-mi]{cursor:pointer}
 .tile[data-mi]:hover{background:color-mix(in srgb,var(--secondary-text-color) 7%,transparent)}
 .t-i{grid-row:span 2;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.t-i ha-icon{--mdc-icon-size:19px;display:flex}
+.t-v .tx{font-size:15px}
 .t-l{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
 .t-v{font-size:19px;font-weight:500;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
 .t-v small{font-size:12px;font-weight:400;color:var(--secondary-text-color);margin-left:2px}
-.t-s{grid-column:2;font-size:11.5px;color:var(--secondary-text-color);overflow:hidden;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.t-s{grid-column:2;font-size:11.5px;color:var(--secondary-text-color);overflow:hidden;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 .t-s.warn{color:var(--c-warn)}
 .nw{white-space:nowrap}
 .t-b{grid-column:1/-1;height:4px;border-radius:2px;background:color-mix(in srgb,var(--secondary-text-color) 18%,transparent);overflow:hidden;margin-top:7px}
@@ -869,7 +923,10 @@ export class CamperCard extends HTMLElement {
     for (const id of Object.values(c.entities)) { const s = h.states[id]; parts.push(s ? `${s.state}|${(s.attributes && s.attributes.unit_of_measurement) || ''}` : '-'); }
     const al = c.entities.alarm && h.states[c.entities.alarm];
     if (al) { const a = al.attributes || {}; parts.push(JSON.stringify([a.open_sensors, a.bypassed_sensors, a.delay, a.changed_by, a.code_format, a.code_arm_required, a.supported_features, al.last_changed])); }
-    for (const w of c.switches) { const s = h.states[w.entity]; parts.push(s ? `${s.state}|${(s.attributes && (s.attributes.friendly_name + s.attributes.icon)) || ''}` : '-'); }
+    for (const w of [...c.switches, ...c.sensors]) {
+      const s = h.states[w.entity], a = (s && s.attributes) || {};
+      parts.push(s ? `${s.state}|${a.friendly_name}|${a.icon}|${a.unit_of_measurement}` : '-');
+    }
     return parts.join(';');
   }
   _render() {
