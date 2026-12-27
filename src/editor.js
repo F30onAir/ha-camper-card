@@ -8,7 +8,7 @@ import { DEP_IDS } from './departure.js';
 const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'solar_energy', 'solar2_energy', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
   'temp_inside', 'humidity_inside', 'temp_outside', 'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'pitch', 'roll', 'alarm'];
 const LV_FIELDS = ['track', 'base', 'max_wedge', 'steps', 'tolerance', 'invert_pitch', 'invert_roll', 'swap_axes', 'offset_pitch', 'offset_roll'];
-const TOP_FIELDS = ['name', 'vehicle', 'outline', 'show', 'offline', 'language', 'charger_min_power', 'charger_toggle', 'battery_capacity', 'battery_voltage',
+const TOP_FIELDS = ['name', 'vehicle', 'outline', 'show', 'layout', 'offline', 'language', 'charger_min_power', 'charger_toggle', 'battery_capacity', 'battery_voltage',
   'frost_temp', 'humidity_max', 'fridge_max', 'freezer_max'];
 /* Eigene Kachelnamen stehen im Formular als name_<Feld>, in der Konfiguration unter names. pump_name aus 0.1 wird zu names.pump. */
 const NAME_FIELDS = NAME_KEYS.map((k) => 'name_' + k);
@@ -219,6 +219,7 @@ export class CamperCardEditor extends EditorBase {
     if (s.name === 'alarm') return L('ed_alarm_help');
     if (s.name === 'solar2') return L('ed_solar2_help');
     if (s.name === 'show') return L('ed_show_help');
+    if (s.name === 'layout') return L('ed_layout_help');
     return undefined;
   }
   _norm() { try { return normalizeConfig(this._config); } catch (e) { return normalizeConfig({}); } }
@@ -233,6 +234,7 @@ export class CamperCardEditor extends EditorBase {
         { name: 'vehicle', selector: sel(Object.keys(GROUPS).map((k) => ({ value: k, label: TYPE_NAME[k][lang] }))) },
         { name: 'outline', selector: sel(GROUPS[c.vehicle].map((k) => ({ value: k, label: V[k].name[lang] }))) },
         { name: 'show', selector: sel(['all', 'overview', 'leveling', 'departure'].map((v) => ({ value: v, label: L('ed_show_' + v) }))) },
+        { name: 'layout', selector: sel(['auto', 'wide', 'stacked'].map((v) => ({ value: v, label: L('ed_layout_' + v) }))) },
         { name: 'offline', selector: sel([{ value: 'grey', label: L('ed_offline_grey') }, { value: 'hide', label: L('ed_offline_hide') }]) },
         { name: 'language', selector: sel([{ value: 'auto', label: L('ed_lang_auto') }, { value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]) },
       ], true),
@@ -304,6 +306,7 @@ export class CamperCardEditor extends EditorBase {
       if (!data.outline) data.outline = this._norm().outline;
       if (!data.offline) data.offline = 'grey';
       if (!data.show) data.show = 'all';
+      if (!data.layout) data.layout = 'auto';
       if (!data.language) data.language = 'auto';
       this._form.data = data;
       this._form.schema = this._schema();

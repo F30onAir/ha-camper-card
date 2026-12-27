@@ -93,6 +93,8 @@ export function normalizeConfig(raw) {
     offline: raw.offline === 'hide' ? 'hide' : 'grey',
     // Anzeige: alle Ansichten mit Umschalter oder nur eine davon (damit sind getrennte Karten möglich).
     show: ['overview', 'leveling', 'departure'].includes(raw.show) ? raw.show : 'all',
+    // Anordnung: auto (nebeneinander im Querformat), wide (immer nebeneinander, wenn Platz ist) oder stacked (immer untereinander).
+    layout: raw.layout === 'wide' || raw.layout === 'stacked' ? raw.layout : 'auto',
     departure: normalizeDeparture(raw.departure, vehicle, outline, raw.show === 'departure'),
     language: raw.language === 'de' || raw.language === 'en' ? raw.language : 'auto',
     pump_name: pumpName,

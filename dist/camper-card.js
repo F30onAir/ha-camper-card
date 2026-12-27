@@ -1,4 +1,4 @@
-/*! Camper Card 0.7.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
+/*! Camper Card 0.8.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
 (() => {
 'use strict';
 
@@ -38,6 +38,8 @@ const STRINGS = {
     ed_order_title: 'Reihenfolge der Schalter', ed_order_hint: 'Mit den Pfeilen verschieben. In dieser Reihenfolge stehen sie auf der Karte.', ed_up: 'Nach oben', ed_down: 'Nach unten',
     ed_show: 'Anzeige', ed_show_all: 'Alle Ansichten (umschaltbar)', ed_show_overview: 'Nur Übersicht', ed_show_leveling: 'Nur Ausrichten', ed_show_departure: 'Nur Abfahrt',
     ed_show_help: 'Für getrennte Karten: die Karte mehrmals anlegen, zum Beispiel eine mit „Nur Übersicht“ und eine mit „Nur Ausrichten“.',
+    ed_layout: 'Anordnung', ed_layout_auto: 'Automatisch (Querformat: nebeneinander)', ed_layout_wide: 'Immer nebeneinander', ed_layout_stacked: 'Immer untereinander',
+    ed_layout_help: 'Nebeneinander heißt: links das Fahrzeug, rechts die Kacheln. Dafür muss die Karte breit genug sein, am besten in einer Ansicht vom Typ „Panel (eine Karte)“.',
     ed_g_departure: 'Abfahrtskontrolle', ed_dp_on: 'Abfahrtskontrolle anzeigen', ed_dp_on_help: 'Eigene Ansicht „Abfahrt“ mit allem, was vor dem Losfahren zu prüfen ist. Sie zeigt nur an und schaltet nichts.',
     ed_dp_standard: 'Punkte zum Abhaken', ed_dp_standard_help: 'Diese Punkte hakst du selbst ab.',
     ed_dp_auto: 'Pumpe, Licht und Ladegerät mitprüfen', ed_dp_auto_help: 'Nimmt die Geräte, die der Karte schon zugewiesen sind. Sie gelten als erledigt, wenn sie aus sind.',
@@ -122,6 +124,8 @@ const STRINGS = {
     ed_order_title: 'Order of your switches', ed_order_hint: 'Move them with the arrows. The card shows them in this order.', ed_up: 'Move up', ed_down: 'Move down',
     ed_show: 'Show', ed_show_all: 'All views (switchable)', ed_show_overview: 'Overview only', ed_show_leveling: 'Levelling only', ed_show_departure: 'Departure only',
     ed_show_help: 'For separate cards, add the card several times, for example one with “Overview only” and one with “Levelling only”.',
+    ed_layout: 'Arrangement', ed_layout_auto: 'Automatic (landscape: side by side)', ed_layout_wide: 'Always side by side', ed_layout_stacked: 'Always stacked',
+    ed_layout_help: 'Side by side means the vehicle on the left and the tiles on the right. The card has to be wide enough for that, ideally in a view of the type “Panel (single card)”.',
     ed_g_departure: 'Departure check', ed_dp_on: 'Show the departure check', ed_dp_on_help: 'A view of its own with everything to check before you drive off. It only displays and never switches anything.',
     ed_dp_standard: 'Points to tick off', ed_dp_standard_help: 'You tick these points off yourself.',
     ed_dp_auto: 'Also check pump, lights and charger', ed_dp_auto_help: 'Uses the devices already assigned to the card. They count as done when they are off.',
@@ -544,6 +548,7 @@ function normalizeConfig(raw) {
     vehicle, outline,
     offline: raw.offline === 'hide' ? 'hide' : 'grey',
     show: ['overview', 'leveling', 'departure'].includes(raw.show) ? raw.show : 'all',
+    layout: raw.layout === 'wide' || raw.layout === 'stacked' ? raw.layout : 'auto',
     departure: normalizeDeparture(raw.departure, vehicle, outline, raw.show === 'departure'),
     language: raw.language === 'de' || raw.language === 'en' ? raw.language : 'auto',
     pump_name: pumpName,
@@ -577,7 +582,7 @@ function normalizeConfig(raw) {
 }
 
 // ---- card.js ----
-const VERSION = "0.7.0";
+const VERSION = "0.8.0";
 const EX = 2.5, MAXA = 7, BUB = 20, HOLD_MS = 900;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1123,9 +1128,11 @@ function overviewHTML(T, canSwitch) {
     : T.state === 'off' ? `<div class="hero-top"><div class="ht-l"></div><span class="pill" style="--pc:var(--secondary-text-color);cursor:default">${t('tiltOff')}</span></div>` : '';
   const tiles = tilesHTML(), acts = actsHTML(), al = alarmHTML();
   const note = t('approx') + (T.state === 'ok' ? ` · ${t('exag')}` : '');
-  return `<div class="hero">${top}${sceneSVG(T.state === 'ok')}<div class="hero-note">${note}</div></div>${al}
+  const lean = !al && (acts.match(/class="act /g) || []).length <= 5, n = tiles.length;
+  const ov = `ov${n ? '' : ' solo'}${lean ? ' lean' : ''}${lean && n <= 7 ? ' few' : ''}${n > 12 ? ' many' : ''}`;
+  return `<div class="${ov}"><div class="hero">${top}${sceneSVG(T.state === 'ok')}<div class="hero-note">${note}</div></div>${al}
     ${tiles.length ? `<div class="tiles">${tiles.join('')}</div>` : ''}
-    ${acts ? `<div class="acts">${acts}</div>` : '<div class="cc-foot"></div>'}
+    ${acts ? `<div class="acts">${acts}</div>` : '<div class="cc-foot"></div>'}</div>
     ${(!tiles.length && !acts && !al && T.state === 'none') ? `<div class="cc-empty">${t('empty')}</div>` : ''}`;
 }
 
@@ -1297,9 +1304,9 @@ function levelHTML(T) {
   const rTxt = Math.abs(T.roll) <= tol ? t('flat') : T.roll > 0 ? t('rightHigh') : t('leftHigh');
   const dims = `${t('dTrack')} ${nf(lv.track)} cm · ${car ? t(C.d.axles === 2 ? 'dBaseT' : 'dBase') : t('dWheel')} ${nf(lv.base)} cm${lv.defaults ? ` (${t('defaults')})` : ''}`;
   const partial = (T.hasP && T.hasR) ? '' : ` ${t('partial')}`;
-  return `<div class="lv">${alarmBanner()}
+  return `<div class="lv lv-w"><div class="lv-a">${alarmBanner()}
     <div class="lv-st" style="--pc:${ok ? 'var(--c-ok)' : 'var(--c-warn)'}">${ic(ok ? 'check' : 'warn', 22)}<div>${ok ? t('levelOk') : t('notLevel')}</div></div>
-    ${stepsHTML(res)}
+    ${stepsHTML(res)}</div>
     <div class="lv-g">
       <div class="box"><h4>${t('bubble')}</h4>${bubbleSVG(ok)}
         <div class="reads">
@@ -1312,6 +1319,44 @@ function levelHTML(T) {
   </div>`;
 }
 
+const wideCSS = (sc) => `
+${sc} .ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(368px,.8fr);grid-template-rows:minmax(0,1fr);grid-auto-rows:auto}
+${sc} .ov>*{grid-column:1}
+${sc} .ov>.hero{margin:0 0 8px 8px;display:flex;flex-direction:column}
+${sc} .ov>.hero .scene{margin-top:auto}
+${sc} .ov>.al{margin:0 0 8px 8px}
+${sc} .ov>.acts{padding:0 0 8px 8px}
+${sc} .ov>.acts .act{flex:1 1 156px;min-height:56px}
+${sc} .ov>.tiles{grid-column:2;grid-row:1/span 3;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:auto;padding:0 8px 8px}
+${sc} .ov>.tiles .tile{align-content:center}
+${sc} .ov>.tiles .tile:last-child:nth-child(odd){grid-column:1/-1}
+${sc} .ov.solo{grid-template-columns:minmax(0,1fr)}
+${sc} .ov.solo>*{margin-right:8px}
+${sc} .ov>.cc-foot{display:none}
+${sc} .lv-w{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:auto 1fr}
+${sc} .lv-w .lv-g{grid-column:2;grid-row:1/span 2;align-content:start}
+${sc} .dp-l{grid-template-columns:repeat(3,minmax(0,1fr))}`;
+const wideBigCSS = (sc) => `
+${sc} .ov.lean:not(.solo){grid-template-columns:minmax(0,1fr) minmax(408px,.5fr)}
+${sc} .ov .tile{grid-template-columns:40px minmax(0,1fr);padding:10px 13px}
+${sc} .ov .t-i{width:40px;height:40px}
+${sc} .ov .al-h{grid-template-columns:40px minmax(0,1fr)}
+${sc} .ov .t-l{font-size:13px}
+${sc} .ov .t-v{font-size:22px}
+${sc} .ov .t-v small{font-size:13px}
+${sc} .ov .t-s{font-size:12.5px}
+${sc} .ov .a-t{font-size:14px}
+${sc} .ov .a-t small{font-size:12.5px}
+${sc} .seg button{padding:8px 16px;font-size:14px}
+${sc} .bubble{max-width:280px}
+${sc} .plan{max-width:320px}`;
+const wideFewCSS = (sc) => `
+${sc} .ov.few:not(.solo){grid-template-columns:minmax(0,1fr) minmax(250px,.3fr)}
+${sc} .ov.few>.tiles{grid-template-columns:minmax(0,1fr)}`;
+const wideManyCSS = (sc) => `
+${sc} .ov.many>.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+${sc} .ov.many>.tiles .tile:last-child:nth-child(odd){grid-column:auto}
+${sc} .ov.many{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}`;
 const CSS = `
 *,*::before,*::after{box-sizing:border-box}
 :host{display:block;
@@ -1391,6 +1436,7 @@ svg:not([data-small]) .only-small{display:none}
 .cc-empty{padding:12px 16px 16px;font-size:13px;color:var(--secondary-text-color);text-align:center}
 .cc-foot{height:4px}
 .lv{padding:0 8px 8px;display:grid;gap:8px}
+.lv-a{display:grid;gap:8px;align-content:start;min-width:0}
 .lv-st{--pc:var(--c-warn);display:flex;gap:9px;align-items:center;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--pc) 13%,transparent);font-weight:500;font-size:14px}
 .lv-st svg{color:var(--pc);flex:none}
 .lv-st small{display:block;font-weight:400;font-size:12px;color:var(--secondary-text-color)}
@@ -1457,6 +1503,17 @@ svg:not([data-small]) .only-small{display:none}
 .al-pulse,.k-triggered .t-i{animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.flow,.al-pulse,.k-triggered .t-i{animation:none}.t-b i{transition:none}}
+@media (orientation:landscape){
+@container card (min-width:740px){${wideCSS('.la-auto')}
+:host([panel]) .la-auto .ov:not(.solo){min-height:min(60cqw,calc(100vh - var(--header-height,56px) - 64px))}}
+@container card (min-width:1000px){${wideBigCSS('.la-auto')}}
+@container card (min-width:1160px){${wideManyCSS('.la-auto')}}}
+@media (orientation:landscape) and (min-height:680px){@container card (min-width:900px){${wideFewCSS('.la-auto')}}}
+@container card (min-width:640px){${wideCSS('.la-wide')}
+:host([panel]) .la-wide .ov:not(.solo){min-height:min(60cqw,calc(100vh - var(--header-height,56px) - 64px))}}
+@container card (min-width:1000px){${wideBigCSS('.la-wide')}}
+@container card (min-width:1160px){${wideManyCSS('.la-wide')}}
+@media (min-height:680px){@container card (min-width:900px){${wideFewCSS('.la-wide')}}}
 `;
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1511,6 +1568,8 @@ class CamperCard extends HTMLElement {
   }
   get hass() { return this._hass; }
   getCardSize() { return 7; }
+  set layout(v) { this._layout = v; this.toggleAttribute('panel', v === 'panel'); }
+  get layout() { return this._layout; }
   getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
   connectedCallback() {
     if (!this._tkH) {
@@ -1568,6 +1627,7 @@ class CamperCard extends HTMLElement {
         const ts = Object.values(C.ticks);
         if (ts.length && this.isConnected) this._tkT = setTimeout(() => this._tkH && this._tkH(), Math.max(1000, Math.min(...ts) + TICK_MS - Date.now() + 500));
       }
+      this._root.className = `cc la-${cfg.layout}`;
       const tpl = document.createElement('template');
       tpl.innerHTML = `<div class="cc-head"><div class="cc-name">${esc(name)}</div>${seg}</div>${v === 'level' ? levelHTML(T) : v === 'dep' ? depHTML(this._dep) : overviewHTML(T, !only)}`;
       morph(this._root, tpl.content);
@@ -1691,7 +1751,7 @@ const CARD_VERSION = VERSION;
 const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'solar_energy', 'solar2_energy', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
   'temp_inside', 'humidity_inside', 'temp_outside', 'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'pitch', 'roll', 'alarm'];
 const LV_FIELDS = ['track', 'base', 'max_wedge', 'steps', 'tolerance', 'invert_pitch', 'invert_roll', 'swap_axes', 'offset_pitch', 'offset_roll'];
-const TOP_FIELDS = ['name', 'vehicle', 'outline', 'show', 'offline', 'language', 'charger_min_power', 'charger_toggle', 'battery_capacity', 'battery_voltage',
+const TOP_FIELDS = ['name', 'vehicle', 'outline', 'show', 'layout', 'offline', 'language', 'charger_min_power', 'charger_toggle', 'battery_capacity', 'battery_voltage',
   'frost_temp', 'humidity_max', 'fridge_max', 'freezer_max'];
 const NAME_FIELDS = NAME_KEYS.map((k) => 'name_' + k);
 const NUMERIC = { entity: { domain: ['sensor', 'input_number', 'number'] } };
@@ -1889,6 +1949,7 @@ class CamperCardEditor extends EditorBase {
     if (s.name === 'alarm') return L('ed_alarm_help');
     if (s.name === 'solar2') return L('ed_solar2_help');
     if (s.name === 'show') return L('ed_show_help');
+    if (s.name === 'layout') return L('ed_layout_help');
     return undefined;
   }
   _norm() { try { return normalizeConfig(this._config); } catch (e) { return normalizeConfig({}); } }
@@ -1903,6 +1964,7 @@ class CamperCardEditor extends EditorBase {
         { name: 'vehicle', selector: sel(Object.keys(GROUPS).map((k) => ({ value: k, label: TYPE_NAME[k][lang] }))) },
         { name: 'outline', selector: sel(GROUPS[c.vehicle].map((k) => ({ value: k, label: V[k].name[lang] }))) },
         { name: 'show', selector: sel(['all', 'overview', 'leveling', 'departure'].map((v) => ({ value: v, label: L('ed_show_' + v) }))) },
+        { name: 'layout', selector: sel(['auto', 'wide', 'stacked'].map((v) => ({ value: v, label: L('ed_layout_' + v) }))) },
         { name: 'offline', selector: sel([{ value: 'grey', label: L('ed_offline_grey') }, { value: 'hide', label: L('ed_offline_hide') }]) },
         { name: 'language', selector: sel([{ value: 'auto', label: L('ed_lang_auto') }, { value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]) },
       ], true),
@@ -1972,6 +2034,7 @@ class CamperCardEditor extends EditorBase {
       if (!data.outline) data.outline = this._norm().outline;
       if (!data.offline) data.offline = 'grey';
       if (!data.show) data.show = 'all';
+      if (!data.layout) data.layout = 'auto';
       if (!data.language) data.language = 'auto';
       this._form.data = data;
       this._form.schema = this._schema();

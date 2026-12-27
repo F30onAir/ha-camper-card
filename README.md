@@ -4,7 +4,7 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 
 *Deutsch:* Dashboard-Karte für Home Assistant: Wohnwagen, Wohnmobil oder Camper Van in der Seitenansicht mit Tanks, Batterie, Solar und Licht, dazu Ausrichten mit Keilhöhen. Deutsch und Englisch, funktioniert ohne Internet, braucht keine Integration.
 
-> **Status: early test version (0.7.0).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
+> **Status: early test version (0.8.0).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
 
 <p align="center"><img src="https://raw.githubusercontent.com/F30onAir/ha-camper-card/main/docs/images/overview-dark.png" alt="Camper Card in dark theme: caravan in side view with lit windows, solar panel, battery, fresh water tank and gas bottle, tiles for battery, solar, water, gas and temperatures below" width="640"></p>
 
@@ -26,6 +26,7 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 - Departure check: a list for before you drive off, with points the card checks from your sensors and points you tick off yourself (`departure: true`)
 - Overview, levelling and departure check in one card with tabs, or as separate cards (`show: overview`, `show: leveling`, `show: departure`)
 - Sensors that are assigned but offline show "offline", unassigned parts are hidden
+- Landscape layout for tablets: vehicle on the left, tiles on the right, everything at a glance
 - Visual editor, light and dark theme, phone and tablet
 
 ## Sensors and switches
@@ -84,6 +85,8 @@ Number fields also take `input_number` and `number`, switch fields also `input_b
 Ticks last 12 hours, so nothing from the last trip is still ticked, and they are stored only in the browser of the device you use. The list does not replace the walk around the vehicle.
 
 **Separate cards.** By default the card shows all views with tabs. With `show: overview` (editor: "Show" → "Overview only") it shows only the side view, tiles and switches, with `show: leveling` only the levelling view and with `show: departure` only the departure check. For separate cards, add the card several times with the same entities, once with each setting.
+
+**Tablet in landscape.** When the card is at least 740 px wide and the screen is in landscape, the vehicle, alarm system and switches move to the left and the tiles to the right, so a wall tablet shows everything without scrolling in most setups. In portrait and on the phone everything stays stacked, and turning the tablet switches over by itself. For the full screen, put the card alone into a view of the type "Panel (single card)", it then also uses the height. `layout: stacked` (editor: "Arrangement") always keeps the stacked view, `layout: wide` places both parts side by side from 640 px, also in portrait.
 
 **Two solar sources.** With `solar2` assigned, the solar tile shows the total and both values below it, for example "Solar 1 210 W · Solar 2 95 W". Name them under `names:` (`solar`, `solar2`), for example "Roof" and "Solar bag". The roof panel in the side view shows the total, and the total counts for the charge source. A source that is offline is shown as "offline" and left out of the total. kW readings are converted to W.
 
@@ -147,9 +150,13 @@ If a direction is reversed or the axes are swapped, fix it in the card editor (i
 
 </details>
 
-*Deutsch:* Die Karte ist nur die Anzeige und bringt keine eigene Integration mit. Sie liest Entitäten, die schon in Home Assistant sind, egal ob über Zigbee, Bluetooth, ESPHome, MQTT oder Victron. Tanks, Gas und Batterie in %, Leistungen in W, Neigung in Grad. Alles ist optional, fehlende Teile werden ausgeblendet. Bis zu zwei Gasflaschen und zwei Solarquellen (z. B. Dach und Solartasche, die Kachel zeigt die Summe und beide Werte), jede Kachel lässt sich unter `names:` selbst benennen. Neu in 0.3: Temperatur außen und Gefrierfach, Luftfeuchte innen mit Hinweis „zu feucht“, Restlaufzeit der Batterie (mit `battery_capacity` in Ah), Frostwarnung für Tanks mit Wasser und bis zu sechs eigene Schalter unter `switches:`. Neu in 0.4: Alarmanlage unter `alarm`, zum Beispiel Alarmo, mit Schild an der Tür, Restzeit der Verzögerung, Scharf- und Unscharfschalten (Unscharf ohne Code nur durch Gedrückthalten, der Code wird nie gespeichert), offenen Sensoren und „Trotzdem scharf schalten“. Neu in 0.5.1: nur Übersicht oder nur Ausrichten (`show`, damit auch als zwei getrennte Karten) und eigene Schalter im Editor per Pfeil sortieren. Neu in 0.6: bis zu sechs eigene Sensor-Kacheln unter `sensors:` mit Warnschwellen (zum Beispiel Starterbatterie), Hinweis „zu warm“ für Kühlschrank und Gefrierfach (`fridge_max`, `freezer_max`), Solarertrag heute (`solar_energy`) und ein Hinweis, wenn statt der Leistung ein Energiezähler zugewiesen ist. Neu in 0.7: Abfahrtskontrolle (`departure: true`) als eigene Ansicht. Pumpe, Licht, Ladegerät und eigene Sensoren prüft die Karte, den Rest (zum Beispiel Stützen, Keile, Kupplung) hakst du selbst ab. Haken gelten 12 Stunden und nur auf dem jeweiligen Gerät, geschaltet wird nichts. Getestet im Wohnwagen mit Bluetooth-BMS (BMS BLE), Mopeka-Gassensor, E-Waterlevel über ESPHome und Zigbee-Schalter.
+*Deutsch:* Die Karte ist nur die Anzeige und bringt keine eigene Integration mit. Sie liest Entitäten, die schon in Home Assistant sind, egal ob über Zigbee, Bluetooth, ESPHome, MQTT oder Victron. Tanks, Gas und Batterie in %, Leistungen in W, Neigung in Grad. Alles ist optional, fehlende Teile werden ausgeblendet. Bis zu zwei Gasflaschen und zwei Solarquellen (z. B. Dach und Solartasche, die Kachel zeigt die Summe und beide Werte), jede Kachel lässt sich unter `names:` selbst benennen. Neu in 0.3: Temperatur außen und Gefrierfach, Luftfeuchte innen mit Hinweis „zu feucht“, Restlaufzeit der Batterie (mit `battery_capacity` in Ah), Frostwarnung für Tanks mit Wasser und bis zu sechs eigene Schalter unter `switches:`. Neu in 0.4: Alarmanlage unter `alarm`, zum Beispiel Alarmo, mit Schild an der Tür, Restzeit der Verzögerung, Scharf- und Unscharfschalten (Unscharf ohne Code nur durch Gedrückthalten, der Code wird nie gespeichert), offenen Sensoren und „Trotzdem scharf schalten“. Neu in 0.5.1: nur Übersicht oder nur Ausrichten (`show`, damit auch als zwei getrennte Karten) und eigene Schalter im Editor per Pfeil sortieren. Neu in 0.6: bis zu sechs eigene Sensor-Kacheln unter `sensors:` mit Warnschwellen (zum Beispiel Starterbatterie), Hinweis „zu warm“ für Kühlschrank und Gefrierfach (`fridge_max`, `freezer_max`), Solarertrag heute (`solar_energy`) und ein Hinweis, wenn statt der Leistung ein Energiezähler zugewiesen ist. Neu in 0.7: Abfahrtskontrolle (`departure: true`) als eigene Ansicht. Pumpe, Licht, Ladegerät und eigene Sensoren prüft die Karte, den Rest (zum Beispiel Stützen, Keile, Kupplung) hakst du selbst ab. Haken gelten 12 Stunden und nur auf dem jeweiligen Gerät, geschaltet wird nichts. Neu in 0.8: Anordnung fürs Querformat auf Tablets. Links stehen Fahrzeug, Alarmanlage und Schalter, rechts die Kacheln. Hochkant und auf dem Handy bleibt alles untereinander, abschaltbar mit `layout: stacked`. Getestet im Wohnwagen mit Bluetooth-BMS (BMS BLE), Mopeka-Gassensor, E-Waterlevel über ESPHome und Zigbee-Schalter.
 
 ## Screenshots
+
+On a tablet in landscape the vehicle is on the left and the tiles are on the right.
+
+<p align="center"><img src="https://raw.githubusercontent.com/F30onAir/ha-camper-card/main/docs/images/tablet-landscape.png" alt="Landscape layout: large side view with switches below it on the left, two columns of tiles for battery, solar, water, gas and temperatures on the right" width="860"></p>
 
 Levelling: what to do first, spirit level and chock plan (light theme).
 
@@ -185,6 +192,7 @@ name: Wohnwagen
 vehicle: caravan          # caravan | motorhome | van
 outline: caravan_round    # caravan_round, caravan_box, caravan_tandem, mh_semi, mh_alcove, mh_integrated, van_high, van_popup, van_ducato
 show: all                 # all (tabs) | overview | leveling | departure
+layout: auto              # auto (side by side in landscape) | wide | stacked
 offline: grey             # grey | hide (assigned but offline)
 battery_capacity: 100     # Ah, optional, shows the remaining time
 battery_voltage: 12.8     # V, nominal voltage, default 12.8

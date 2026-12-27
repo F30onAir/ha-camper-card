@@ -171,6 +171,13 @@ test('0.5.1: Anzeige nur Übersicht oder nur Ausrichten (Issue #17)', () => {
   assert.equal(normalizeConfig({ show: 'quatsch' }).show, 'all');
 });
 
+test('0.8: Anordnung auto, wide oder stacked, alles andere ist auto', () => {
+  assert.equal(normalizeConfig({}).layout, 'auto');
+  assert.equal(normalizeConfig({ layout: 'wide' }).layout, 'wide');
+  assert.equal(normalizeConfig({ layout: 'stacked' }).layout, 'stacked');
+  for (const x of ['panel', '', null, true, 3, { a: 1 }]) assert.equal(normalizeConfig({ layout: x }).layout, 'auto');
+});
+
 test('0.6: Eigene Sensoren mit Name, Symbol und Schwellen, höchstens sechs', () => {
   assert.deepEqual(normalizeConfig({}).sensors, []);
   const c = normalizeConfig({ sensors: [{ entity: 'sensor.start', name: ' Starter ', icon: 'mdi:car-battery', min: 12.2 }, 'binary_sensor.door',

@@ -124,6 +124,15 @@ test('Editor 0.5.1: Layout, Sichtbarkeit und fremde Optionen bleiben erhalten (P
   assert.equal('alarm_controls' in b2, false);
 });
 
+test('Editor 0.8: Anordnung übersteht das Formular, view_layout und grid_options bleiben daneben erhalten', () => {
+  const c = { ...cfg, layout: 'wide', view_layout: { position: 'main' }, grid_options: { columns: 'full' } };
+  assert.equal(flattenConfig(c).layout, 'wide');
+  const back = unflattenConfig(flattenConfig(c), c);
+  assert.equal(back.layout, 'wide');
+  assert.deepEqual([back.view_layout, back.grid_options], [c.view_layout, c.grid_options]);
+  assert.equal('layout' in unflattenConfig(flattenConfig(cfg), cfg), false);
+});
+
 test('Editor 0.5.1: Anzeige übersteht das Formular, Schalter lassen sich verschieben (Issues #17, #18)', () => {
   const c = { ...cfg, show: 'leveling' };
   assert.equal(flattenConfig(c).show, 'leveling');

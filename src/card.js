@@ -591,9 +591,13 @@ function overviewHTML(T, canSwitch) {
     : T.state === 'off' ? `<div class="hero-top"><div class="ht-l"></div><span class="pill" style="--pc:var(--secondary-text-color);cursor:default">${t('tiltOff')}</span></div>` : '';
   const tiles = tilesHTML(), acts = actsHTML(), al = alarmHTML();
   const note = t('approx') + (T.state === 'ok' ? ` · ${t('exag')}` : '');
-  return `<div class="hero">${top}${sceneSVG(T.state === 'ok')}<div class="hero-note">${note}</div></div>${al}
+  // Im DOM stehen die Kacheln vor den Schaltern, das gilt hochkant. Im Querformat legt das Raster Alarm und Schalter unter das Fahrzeug.
+  // lean: unter dem Fahrzeug steht wenig, dann bekommt es mehr Breite. few: wenige Kacheln, eine Spalte reicht. many: viele Kacheln, drei Spalten.
+  const lean = !al && (acts.match(/class="act /g) || []).length <= 5, n = tiles.length;
+  const ov = `ov${n ? '' : ' solo'}${lean ? ' lean' : ''}${lean && n <= 7 ? ' few' : ''}${n > 12 ? ' many' : ''}`;
+  return `<div class="${ov}"><div class="hero">${top}${sceneSVG(T.state === 'ok')}<div class="hero-note">${note}</div></div>${al}
     ${tiles.length ? `<div class="tiles">${tiles.join('')}</div>` : ''}
-    ${acts ? `<div class="acts">${acts}</div>` : '<div class="cc-foot"></div>'}
+    ${acts ? `<div class="acts">${acts}</div>` : '<div class="cc-foot"></div>'}</div>
     ${(!tiles.length && !acts && !al && T.state === 'none') ? `<div class="cc-empty">${t('empty')}</div>` : ''}`;
 }
 
@@ -772,9 +776,9 @@ function levelHTML(T) {
   const rTxt = Math.abs(T.roll) <= tol ? t('flat') : T.roll > 0 ? t('rightHigh') : t('leftHigh');
   const dims = `${t('dTrack')} ${nf(lv.track)} cm · ${car ? t(C.d.axles === 2 ? 'dBaseT' : 'dBase') : t('dWheel')} ${nf(lv.base)} cm${lv.defaults ? ` (${t('defaults')})` : ''}`;
   const partial = (T.hasP && T.hasR) ? '' : ` ${t('partial')}`;
-  return `<div class="lv">${alarmBanner()}
+  return `<div class="lv lv-w"><div class="lv-a">${alarmBanner()}
     <div class="lv-st" style="--pc:${ok ? 'var(--c-ok)' : 'var(--c-warn)'}">${ic(ok ? 'check' : 'warn', 22)}<div>${ok ? t('levelOk') : t('notLevel')}</div></div>
-    ${stepsHTML(res)}
+    ${stepsHTML(res)}</div>
     <div class="lv-g">
       <div class="box"><h4>${t('bubble')}</h4>${bubbleSVG(ok)}
         <div class="reads">
@@ -788,6 +792,47 @@ function levelHTML(T) {
 }
 
 /* ---------- Aussehen ---------- */
+/* Querformat (layout): links Fahrzeug, Alarm und Schalter, rechts die Kacheln. sc ist die Klasse, für die es gilt.
+   In der Panel-Ansicht füllt die Karte die Höhe bis zum unteren Rand. */
+const wideCSS = (sc) => `
+${sc} .ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(368px,.8fr);grid-template-rows:minmax(0,1fr);grid-auto-rows:auto}
+${sc} .ov>*{grid-column:1}
+${sc} .ov>.hero{margin:0 0 8px 8px;display:flex;flex-direction:column}
+${sc} .ov>.hero .scene{margin-top:auto}
+${sc} .ov>.al{margin:0 0 8px 8px}
+${sc} .ov>.acts{padding:0 0 8px 8px}
+${sc} .ov>.acts .act{flex:1 1 156px;min-height:56px}
+${sc} .ov>.tiles{grid-column:2;grid-row:1/span 3;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:auto;padding:0 8px 8px}
+${sc} .ov>.tiles .tile{align-content:center}
+${sc} .ov>.tiles .tile:last-child:nth-child(odd){grid-column:1/-1}
+${sc} .ov.solo{grid-template-columns:minmax(0,1fr)}
+${sc} .ov.solo>*{margin-right:8px}
+${sc} .ov>.cc-foot{display:none}
+${sc} .lv-w{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:auto 1fr}
+${sc} .lv-w .lv-g{grid-column:2;grid-row:1/span 2;align-content:start}
+${sc} .dp-l{grid-template-columns:repeat(3,minmax(0,1fr))}`;
+/* Ab hier ist Platz für größere Schrift und bei vielen Kacheln für eine dritte Spalte. */
+const wideBigCSS = (sc) => `
+${sc} .ov.lean:not(.solo){grid-template-columns:minmax(0,1fr) minmax(408px,.5fr)}
+${sc} .ov .tile{grid-template-columns:40px minmax(0,1fr);padding:10px 13px}
+${sc} .ov .t-i{width:40px;height:40px}
+${sc} .ov .al-h{grid-template-columns:40px minmax(0,1fr)}
+${sc} .ov .t-l{font-size:13px}
+${sc} .ov .t-v{font-size:22px}
+${sc} .ov .t-v small{font-size:13px}
+${sc} .ov .t-s{font-size:12.5px}
+${sc} .ov .a-t{font-size:14px}
+${sc} .ov .a-t small{font-size:12.5px}
+${sc} .seg button{padding:8px 16px;font-size:14px}
+${sc} .bubble{max-width:280px}
+${sc} .plan{max-width:320px}`;
+const wideFewCSS = (sc) => `
+${sc} .ov.few:not(.solo){grid-template-columns:minmax(0,1fr) minmax(250px,.3fr)}
+${sc} .ov.few>.tiles{grid-template-columns:minmax(0,1fr)}`;
+const wideManyCSS = (sc) => `
+${sc} .ov.many>.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+${sc} .ov.many>.tiles .tile:last-child:nth-child(odd){grid-column:auto}
+${sc} .ov.many{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}`;
 const CSS = `
 *,*::before,*::after{box-sizing:border-box}
 :host{display:block;
@@ -867,6 +912,7 @@ svg:not([data-small]) .only-small{display:none}
 .cc-empty{padding:12px 16px 16px;font-size:13px;color:var(--secondary-text-color);text-align:center}
 .cc-foot{height:4px}
 .lv{padding:0 8px 8px;display:grid;gap:8px}
+.lv-a{display:grid;gap:8px;align-content:start;min-width:0}
 .lv-st{--pc:var(--c-warn);display:flex;gap:9px;align-items:center;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--pc) 13%,transparent);font-weight:500;font-size:14px}
 .lv-st svg{color:var(--pc);flex:none}
 .lv-st small{display:block;font-weight:400;font-size:12px;color:var(--secondary-text-color)}
@@ -933,6 +979,17 @@ svg:not([data-small]) .only-small{display:none}
 .al-pulse,.k-triggered .t-i{animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.flow,.al-pulse,.k-triggered .t-i{animation:none}.t-b i{transition:none}}
+@media (orientation:landscape){
+@container card (min-width:740px){${wideCSS('.la-auto')}
+:host([panel]) .la-auto .ov:not(.solo){min-height:min(60cqw,calc(100vh - var(--header-height,56px) - 64px))}}
+@container card (min-width:1000px){${wideBigCSS('.la-auto')}}
+@container card (min-width:1160px){${wideManyCSS('.la-auto')}}}
+@media (orientation:landscape) and (min-height:680px){@container card (min-width:900px){${wideFewCSS('.la-auto')}}}
+@container card (min-width:640px){${wideCSS('.la-wide')}
+:host([panel]) .la-wide .ov:not(.solo){min-height:min(60cqw,calc(100vh - var(--header-height,56px) - 64px))}}
+@container card (min-width:1000px){${wideBigCSS('.la-wide')}}
+@container card (min-width:1160px){${wideManyCSS('.la-wide')}}
+@media (min-height:680px){@container card (min-width:900px){${wideFewCSS('.la-wide')}}}
 `;
 
 /* ---------- Element ---------- */
@@ -993,6 +1050,9 @@ export class CamperCard extends HTMLElement {
   }
   get hass() { return this._hass; }
   getCardSize() { return 7; }
+  /** Home Assistant setzt layout = 'panel', wenn die Karte die ganze Ansicht füllt. */
+  set layout(v) { this._layout = v; this.toggleAttribute('panel', v === 'panel'); }
+  get layout() { return this._layout; }
   getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 6 }; }
   connectedCallback() {
     // Haken aus einer anderen Karte oder einem anderen Fenster übernehmen.
@@ -1053,6 +1113,7 @@ export class CamperCard extends HTMLElement {
         const ts = Object.values(C.ticks);
         if (ts.length && this.isConnected) this._tkT = setTimeout(() => this._tkH && this._tkH(), Math.max(1000, Math.min(...ts) + TICK_MS - Date.now() + 500));
       }
+      this._root.className = `cc la-${cfg.layout}`;
       const tpl = document.createElement('template');
       tpl.innerHTML = `<div class="cc-head"><div class="cc-name">${esc(name)}</div>${seg}</div>${v === 'level' ? levelHTML(T) : v === 'dep' ? depHTML(this._dep) : overviewHTML(T, !only)}`;
       morph(this._root, tpl.content);

@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <title>Camper Card README-Bilder</title>
 <!-- Erzeugt die Bilder für das README aus der gebauten Karte mit Beispieldaten.
-     Aufruf: docs/shots.html?shot=overview-dark | leveling-light | outlines -->
+     Aufruf: docs/shots.html?shot=overview-dark | leveling-light | tablet-landscape (Fenster 1228 x 568) | outlines -->
 <style>
 :root{--card-background-color:#fff;--primary-text-color:#1b1e22;--secondary-text-color:#646b74;--divider-color:#e1e4e8;--primary-color:#0a7fc2;--bg:#eef1f4}
 :root[data-dark]{--card-background-color:#1c1f23;--primary-text-color:#e8eaec;--secondary-text-color:#9ba3ac;--divider-color:#33383e;--primary-color:#4db3ee;--bg:#111316}
 html,body{margin:0;background:var(--bg)}
 body{padding:24px;font-family:"Segoe UI",Roboto,system-ui,sans-serif;display:inline-block}
 .one{width:720px}
+.tab{width:1180px}
 .grid{display:grid;grid-template-columns:repeat(3,400px);gap:16px}
 .note{display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;font-size:17px;line-height:1.45;color:var(--secondary-text-color)}
 .note b{display:block;color:var(--primary-text-color);font-size:19px;font-weight:600;margin-bottom:6px}
@@ -28,6 +29,7 @@ const S = {};
 const st = (id, state, unit) => { S[id] = { entity_id: id, state: String(state), attributes: unit ? { unit_of_measurement: unit } : {} }; };
 st('sensor.battery_soc', '78', '%'); st('sensor.battery_power', '145', 'W'); st('sensor.solar_power', '210', 'W');
 st('sensor.fresh_water', '62', '%'); st('sensor.grey_water', '35', '%'); st('sensor.gas', '74', '%');
+st('sensor.gas2', '18', '%'); st('sensor.outside_temperature', '4.2', '°C');
 st('sensor.inside_temperature', '19.5', '°C'); st('sensor.fridge_temperature', '6.1', '°C');
 st('switch.water_pump', 'off'); st('light.inside', 'on'); st('light.awning', 'off');
 st('sensor.tilt_length', '1.4', '°'); st('sensor.tilt_side', '-0.9', '°');
@@ -52,6 +54,10 @@ if (shot === 'overview-dark' || shot === 'leveling-light') {
   const c = card({ name: 'Wohnwagen', vehicle: 'caravan', outline: 'caravan_round', entities: full }, shot === 'leveling-light' ? 'level' : null);
   root.append(c);
   if (shot === 'leveling-light') c._render();
+}
+if (shot === 'tablet-landscape') {
+  root.className = 'tab';
+  root.append(card({ name: 'Wohnwagen', vehicle: 'caravan', outline: 'caravan_round', entities: { ...full, gas2: 'sensor.gas2', temp_outside: 'sensor.outside_temperature' } }));
 }
 if (shot === 'outlines') {
   root.className = 'grid';
