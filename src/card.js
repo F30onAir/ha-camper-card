@@ -3,6 +3,7 @@ import { STRINGS, langOf } from './i18n.js';
 import { V, TYPE_NAME } from './vehicles.js';
 import { DEG, calcLeveling, round5, nearestStep, toDegrees, correctTilt } from './leveling.js';
 import { chargeSources, batteryHours, solarTotal, toW, inW, powerW, unitFits, toKWh, numState, decimalsOf, limitOf } from './sources.js';
+import { climateInfo } from './climate.js';
 import { AL_MODES, alarmModes, alarmKind, alarmNeedsCode, openSensors, isAlarmo, alarmRemaining, forceMode, alarmCall } from './alarm.js';
 import { depCheck, pruneTicks, TICK_MS } from './departure.js';
 import { normalizeConfig, ENTITY_KEYS, CFG_OF, BOOL_KEYS } from './config.js';
@@ -110,6 +111,7 @@ const IC = {
   power: '<path d="M12 3.5v8"/><path d="M7 6.8a7 7 0 1 0 10 0"/>',
   shield: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.9 7 9.5 4.1-1.6 7-5.3 7-9.5V6z"/>',
 };
+IC.flame = '<path d="M12 3c.6 3.4 5.5 5.6 5.5 10.6A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-5.9c0-2 .9-3.4 2-4.6.3 1.4 1 2.2 1.8 2.6C10 8.6 10.4 5.4 12 3z"/>';
 IC.gauge = '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="M12 14l4-4.5"/><circle cx="12" cy="14" r="1.4"/>';
 IC.door = '<path d="M7 21V4h10v17M4 21h16"/><path d="M14 12.5v.1"/>';
 IC.shieldOk = IC.shield + '<path d="M9 12l2.2 2.2L15.5 10"/>';
@@ -410,8 +412,8 @@ function sideMiniSVG() {
 
 /* ---------- Übersicht ---------- */
 const barOf = (p, c) => `<div class="t-b"><i style="width:${clamp(p, 0, 100)}%;background:${c}"></i></div>`;
-/* Eigene Sensoren haben die Kachel-Schlüssel own0, own1 … */
-const ownOf = (k) => { const m = /^own(\d)$/.exec(k); return m ? C.cfg.sensors[+m[1]] : null; };
+/* Eigene Sensoren haben die Kachel-Schlüssel own0, own1 …, Heizungen und Klimageräte clim0, clim1 … */
+const ownOf = (k) => { const m = /^(own|clim)(\d)$/.exec(k); return m ? C.cfg[m[1] === 'own' ? 'sensors' : 'climate'][+m[2]] : null; };
 const miOf = (k) => { const o = ownOf(k), id = o ? o.entity : C.cfg.entities[CFG_OF[k]]; return id ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ''; };
 /* icon ist ein Name aus IC oder fertiges Markup (ha-icon). */
 const tIcon = (i) => (i[0] === '<' ? i : ic(i, 19));
@@ -480,6 +482,7 @@ function tilesHTML() {
   }
   if (ti !== 'ok' && hu === 'off') out.push(offTile('humIn', 'hum', nameOf('humIn')));
   else if (ti !== 'ok' && hu === 'ok') out.push(tile('humIn', 'hum', humHigh ? 'var(--c-warn)' : 'var(--c-out)', nameOf('humIn'), nf(val('humIn')), unitOf('humIn', '%'), '', humHigh ? `${t('humHigh')}, ${t('airOut')}` : '', true));
+  C.cfg.climate.forEach((w, i) => { const h = climateTile(w, i); if (h) out.push(h); });
   for (const [k, icon, c] of [['tempOut', 'temp', 'var(--c-out)'], ['tempFridge', 'fridge', 'var(--c-cold)'], ['tempFreezer', 'snow', 'var(--c-cold)']]) {
     const s = st(k);
     // „zu warm“ nur, wenn im Editor eine Grenze steht (fridge_max, freezer_max in °C).
@@ -513,6 +516,21 @@ function ownTile(w, i) {
   const lim = limitOf(n, w.min, w.max), sub = limTxt(lim, w, unit);
   const c = lim ? 'var(--c-warn)' : 'var(--c-sw)';
   return tile(k, ico, c, label, nf(n, d), unit, unit === '%' && a.device_class !== 'humidity' ? barOf(n, c) : '', sub, true);
+}
+/* Heizung, Warmwasser oder Klimaanlage: groß die Ist-Temperatur, darunter Soll und Zustand. Antippen öffnet den Dialog von Home Assistant,
+   die Karte selbst schaltet hier nichts. „heizt“ steht nur da, wenn das Gerät es meldet, sonst der eingestellte Modus. */
+const CL_COLOR = { heat: 'var(--c-temp)', cool: 'var(--c-cold)', air: 'var(--c-sw)', off: 'var(--secondary-text-color)' };
+function climateTile(w, i) {
+  const k = 'clim' + i, s = C.hass.states[w.entity], a = (s && s.attributes) || {}, icon = w.icon || a.icon;
+  const ico = (own) => (icon && hasHaIcon() ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : own), label = esc(w.name || a.friendly_name || w.entity);
+  if (isOff(s)) return C.cfg.offline === 'hide' ? '' : offTile(k, ico('flame'), label);
+  const I = climateInfo(s.state, a), us = C.hass.config && C.hass.config.unit_system, unit = (us && us.temperature) || '°C';
+  const deg = (v) => nf(v, Math.min(1, decimalsOf(v))), want = I.lo === null ? '' : I.lo === I.hi ? deg(I.lo) : `${deg(I.lo)}–${deg(I.hi)}`;
+  const mode = !I.on ? t('off') : I.act ? t('clA_' + I.act) : I.mode ? t('clM_' + I.mode) : esc(C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state);
+  const look = [k, ico(I.tone === 'cool' ? 'snow' : 'flame'), CL_COLOR[I.tone], label];
+  // Ohne Ist-Temperatur steht der Sollwert groß da, ohne beides nur der Zustand.
+  if (I.cur !== null) return tile(...look, nf(I.cur, 1), unit, '', [want && `<span class="nw">${t('clSet').replace('{}', want + NB + esc(unit))}</span>`, mode].filter(Boolean).join(' · '));
+  return want ? tile(...look, want, unit, '', `${t('clSet').replace('{}', '').trim()} · ${mode}`) : tile(...look, `<span class="tx">${mode}</span>`, '');
 }
 const hasHaIcon = () => typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
 const actBtn = (attrs, c, on, dis, ico, label, sub, cls = '') => `<button class="act ${on ? 'on' : ''} ${dis ? 'dis' : ''}" style="--c:${c}" data-a="toggle" ${attrs} ${dis ? 'disabled' : ''} aria-pressed="${!!on}"><span class="a-i">${ico}</span><span class="a-t">${label}<small class="${cls}">${sub}</small></span></button>`;
@@ -1078,6 +1096,10 @@ export class CamperCard extends HTMLElement {
     for (const id of Object.values(c.entities)) { const s = h.states[id]; parts.push(s ? `${s.state}|${(s.attributes && s.attributes.unit_of_measurement) || ''}` : '-'); }
     const al = c.entities.alarm && h.states[c.entities.alarm];
     if (al) { const a = al.attributes || {}; parts.push(JSON.stringify([a.open_sensors, a.bypassed_sensors, a.delay, a.changed_by, a.code_format, a.code_arm_required, a.supported_features, al.last_changed])); }
+    for (const w of c.climate) {
+      const s = h.states[w.entity], a = (s && s.attributes) || {};
+      parts.push(s ? JSON.stringify([s.state, a.current_temperature, a.temperature, a.target_temp_low, a.target_temp_high, a.hvac_action, a.friendly_name, a.icon]) : '-');
+    }
     for (const w of [...c.switches, ...c.sensors, ...(c.departure ? c.departure.items : [])]) {
       const s = w.entity && h.states[w.entity], a = (s && s.attributes) || {};
       parts.push(s ? `${s.state}|${a.friendly_name}|${a.icon}|${a.unit_of_measurement}` : '-');

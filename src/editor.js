@@ -2,7 +2,7 @@
 import { STRINGS, langOf } from './i18n.js';
 import { V, GROUPS, DIMS, TYPE_NAME } from './vehicles.js';
 import { toDegrees, correctTilt } from './leveling.js';
-import { normalizeConfig, NAME_KEYS, ENTITY_KEYS, MAX_SWITCHES, MAX_SENSORS, MAX_DEPARTURE } from './config.js';
+import { normalizeConfig, NAME_KEYS, ENTITY_KEYS, MAX_SWITCHES, MAX_SENSORS, MAX_CLIMATE, MAX_DEPARTURE } from './config.js';
 import { DEP_IDS } from './departure.js';
 
 const ENT_FIELDS = ['battery', 'battery_power', 'solar', 'solar2', 'solar_energy', 'solar2_energy', 'charger', 'charger_power', 'fresh', 'grey', 'gas', 'gas_availability', 'gas2', 'gas2_availability',
@@ -19,7 +19,9 @@ const empty = (v) => v === undefined || v === null || v === '';
 const SLOTS = Array.from({ length: MAX_SWITCHES }, (_, i) => i + 1);
 /* Eigene Sensoren genauso als sn1, sn1_name, sn1_icon, sn1_min, sn1_max, in der Konfiguration unter sensors. */
 const SN_SLOTS = Array.from({ length: MAX_SENSORS }, (_, i) => i + 1);
-const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
+/* Heizung und Klimageräte als cl1, cl1_name, cl1_icon, in der Konfiguration unter climate. */
+const CL_SLOTS = Array.from({ length: MAX_CLIMATE }, (_, i) => i + 1);
+const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['climate', 'cl', CL_SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
 
 /* Abfahrtskontrolle: dp_on, dp_auto, dp_standard und je Punkt dp1_name, dp1, dp1_state, dp1_min, dp1_max, in der Konfiguration unter departure. */
 const DP_SLOTS = Array.from({ length: MAX_DEPARTURE }, (_, i) => i + 1);
@@ -51,7 +53,7 @@ export function flattenConfig(cfg) {
   if (empty(d.name_pump) && !empty(cfg.pump_name)) d.name_pump = cfg.pump_name;
   d.frost_warning = cfg.frost_warning !== false;
   d.alarm_controls = cfg.alarm_controls !== false;
-  for (const [key, p, slots, props] of LISTS) (Array.isArray(cfg[key]) ? cfg[key] : []).slice(0, slots.length).forEach((s, i) => {
+  for (const [key, p, slots, props] of LISTS) (Array.isArray(cfg[key]) ? cfg[key] : key === 'climate' && cfg[key] ? [cfg[key]] : []).slice(0, slots.length).forEach((s, i) => {
     const o = typeof s === 'string' ? { entity: s } : s || {};
     if (empty(o.entity)) return;
     d[p + (i + 1)] = o.entity;
@@ -67,7 +69,7 @@ export function flattenConfig(cfg) {
   return d;
 }
 /* Schlüssel, die der Editor selbst schreibt. Alles andere (grid_options, visibility, view_layout, card_mod …) bleibt unverändert erhalten. */
-const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'departure', 'pump_name', 'frost_warning', 'alarm_controls']);
+const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'climate', 'departure', 'pump_name', 'frost_warning', 'alarm_controls']);
 export function unflattenConfig(data, prev) {
   const out = { type: (prev && prev.type) || 'custom:camper-card' };
   if (prev) for (const k of Object.keys(prev)) if (!OWN.has(k)) out[k] = prev[k];
@@ -97,7 +99,7 @@ export function unflattenConfig(data, prev) {
   return out;
 }
 
-/** Einträge einer sortierbaren Liste: switches, sensors oder die Punkte der Abfahrtskontrolle (departure). */
+/** Einträge einer sortierbaren Liste: switches, sensors, climate oder die Punkte der Abfahrtskontrolle (departure). */
 const listOf = (norm, key) => (key === 'departure' ? (norm.departure ? norm.departure.items : []) : norm[key]);
 /** Eintrag i einer Liste um d Plätze verschieben (-1 nach oben, +1 nach unten).
  *  Gibt eine neue Konfiguration zurück, die alte bleibt unverändert (Issue #18). */
@@ -157,7 +159,7 @@ export class CamperCardEditor extends EditorBase {
       .ord span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .zero .ord button{padding:4px 12px}
       .warn{padding:12px;border-radius:8px;background:var(--warning-color,#ffa600);color:#000;font-size:13px}
-    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="orderDp" data-l="departure" hidden></div><div class="zero" id="zero"></div>`;
+    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="orderCl" data-l="climate" hidden></div><div class="zero" id="orderDp" data-l="departure" hidden></div><div class="zero" id="zero"></div>`;
     this.shadowRoot.getElementById('zero').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'zero') this._setZero(); else if (b.dataset.a === 'reset') this._resetZero();
@@ -193,7 +195,7 @@ export class CamperCardEditor extends EditorBase {
       return L(c.vehicle === 'caravan' ? (V[c.outline].axles === 2 ? 'ed_base_tandem' : 'ed_base_caravan') : 'ed_base_wheels');
     }
     if (s.name.startsWith('name_')) { const k = s.name.slice(5); return k === 'gas2' ? `${L('gas')} 2` : k === 'solar2' ? `${L('solar')} 2` : L(ENTITY_KEYS[k]); }
-    const m = /^(sw|sn)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
+    const m = /^(sw|sn|cl)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
     if (m) return `${L('ed_' + m[1])} ${m[2]}${m[3] ? `: ${L('ed_sw_' + m[3])}` : ''}`;
     const p = /^dp(\d+)(?:_(name|state|min|max))?$/.exec(s.name);
     if (p) return `${L('ed_dp')} ${p[1]}: ${L('ed_dp_' + (p[2] || 'entity'))}`;
@@ -210,6 +212,7 @@ export class CamperCardEditor extends EditorBase {
     if (s.name === 'frost_warning') return L('ed_frost_help');
     if (s.name === 'sw1') return L('ed_sw_help');
     if (s.name === 'sn1') return L('ed_sn_help');
+    if (s.name === 'cl1') return L('ed_cl_help');
     if (['dp_on', 'dp_auto', 'dp_standard', 'dp1', 'dp1_name'].includes(s.name)) return L(`ed_${s.name}_help`);
     if (/^dp\d+_state$/.test(s.name)) return L('ed_dp_state_help');
     if (s.name === 'sn1_min') return L('ed_sn_min_help');
@@ -252,6 +255,11 @@ export class CamperCardEditor extends EditorBase {
         { name: 'gas2', selector: NUMERIC }, { name: 'gas2_availability', selector: { entity: {} } },
       ]),
       g('g_climate', [
+        // Ein freier Platz mehr als belegt. Name und Symbol erst, wenn ein Gerät ausgewählt ist, damit die Gruppe kurz bleibt.
+        ...CL_SLOTS.slice(0, Math.min(MAX_CLIMATE, c.climate.length + 1)).flatMap((i) => [
+          { name: `cl${i}`, selector: { entity: { domain: ['climate'] } } },
+          ...(c.climate[i - 1] ? [{ name: `cl${i}_name`, selector: { text: {} } }, { name: `cl${i}_icon`, selector: { icon: {} } }] : []),
+        ]),
         { name: 'temp_inside', selector: NUMERIC }, { name: 'humidity_inside', selector: NUMERIC }, { name: 'temp_outside', selector: NUMERIC },
         { name: 'temp_fridge', selector: NUMERIC }, { name: 'fridge_max', selector: num(-10, 30, 0.5, '°C') },
         { name: 'temp_freezer', selector: NUMERIC }, { name: 'freezer_max', selector: num(-40, 10, 0.5, '°C') },
@@ -320,7 +328,7 @@ export class CamperCardEditor extends EditorBase {
     const L = this._L, key = box.dataset.l, sw = listOf(this._norm(), key), h = this._hass;
     box.hidden = sw.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h3>${L({ sensors: 'ed_order_sn_title', departure: 'ed_order_dp_title' }[key] || 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
+    box.innerHTML = `<h3>${L({ sensors: 'ed_order_sn_title', climate: 'ed_order_cl_title', departure: 'ed_order_dp_title' }[key] || 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
       <button data-a="up" data-i="${i}" aria-label="${L('ed_up')}" title="${L('ed_up')}" ${i ? '' : 'disabled'}>↑</button>
       <button data-a="down" data-i="${i}" aria-label="${L('ed_down')}" title="${L('ed_down')}" ${i < sw.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
     box.querySelectorAll('[data-nm]').forEach((e) => {

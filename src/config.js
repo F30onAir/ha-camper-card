@@ -20,6 +20,8 @@ export const NAME_KEYS = ['battery', 'solar', 'solar2', 'charger', 'fresh', 'gre
 export const MAX_SWITCHES = 6;
 /** Höchstzahl eigener Sensor-Kacheln (sensors:). */
 export const MAX_SENSORS = 6;
+/** Höchstzahl der Heizungen und Klimageräte (climate:). */
+export const MAX_CLIMATE = 4;
 /** Höchstzahl eigener Punkte der Abfahrtskontrolle (departure.items). */
 export const MAX_DEPARTURE = 10;
 const MAX_NAME = 40;
@@ -81,6 +83,8 @@ export function normalizeConfig(raw) {
   const switches = list(raw.switches, MAX_SWITCHES);
   // Eigene Sensoren haben zusätzlich Warnschwellen in der Einheit des Sensors, ohne Angabe keine Warnung.
   const sensors = list(raw.sensors, MAX_SENSORS, (o) => ({ min: cfgNum(o.min, null), max: cfgNum(o.max, null) }));
+  // Heizung, Warmwasser und Klimaanlage. Ein einzelnes Gerät darf auch ohne Liste stehen (climate: climate.heizung).
+  const climate = list(raw.climate && !Array.isArray(raw.climate) ? [raw.climate] : raw.climate, MAX_CLIMATE);
   const limit = (x) => { const n = cfgNum(x, null); return n === null ? null : cfgClamp(n, -40, 40); };
   const cap = cfgNum(raw.battery_capacity, 0);
   const lv = raw.leveling && typeof raw.leveling === 'object' ? raw.leveling : {};
@@ -111,7 +115,7 @@ export function normalizeConfig(raw) {
     // Hinweis „zu warm“ über dieser Temperatur in °C. Ohne Angabe kein Hinweis, etwa wenn der Kühlschrank im Winter aus ist.
     fridge_max: limit(raw.fridge_max),
     freezer_max: limit(raw.freezer_max),
-    switches, sensors,
+    switches, sensors, climate,
     // Alarmanlage: Tasten auf der Karte, abschalten mit alarm_controls: false (dann nur Anzeige).
     alarm_controls: raw.alarm_controls !== false,
     entities,

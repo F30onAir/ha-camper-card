@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const ORDER = ['i18n.js', 'vehicles.js', 'leveling.js', 'sources.js', 'alarm.js', 'departure.js', 'config.js', 'card.js', 'editor.js', 'register.js'];
+const ORDER = ['i18n.js', 'vehicles.js', 'leveling.js', 'sources.js', 'climate.js', 'alarm.js', 'departure.js', 'config.js', 'card.js', 'editor.js', 'register.js'];
 
 let out = `/*! Camper Card ${pkg.version} | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */\n(() => {\n'use strict';\n`;
 const names = new Set();

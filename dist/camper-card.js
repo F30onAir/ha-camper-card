@@ -1,4 +1,4 @@
-/*! Camper Card 0.8.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
+/*! Camper Card 0.9.0 | Home Assistant dashboard card | outlines are generic approximations, no manufacturer drawings */
 (() => {
 'use strict';
 
@@ -23,6 +23,8 @@ const STRINGS = {
     viaSolar: 'über Solar', viaCharger: 'über Ladegerät', viaBoth: 'über Solar und Ladegerät', srcUnknown: 'Quelle unbekannt', chCharging: 'lädt', chOnIdle: 'an, lädt nicht', chPowerOff: 'an, Leistung offline',
     sideView: 'Seitenansicht',
     tempOut: 'Außen', tempFreezer: 'Gefrierfach', humIn: 'Luftfeuchte', humHigh: 'zu feucht', airOut: 'lüften', frost: 'Frostgefahr',
+    clSet: 'Soll {}', clA_heating: 'heizt', clA_preheating: 'heizt vor', clA_cooling: 'kühlt', clA_drying: 'entfeuchtet', clA_fan: 'lüftet', clA_defrosting: 'taut ab', clA_idle: 'Ruhe',
+    clM_heat: 'Heizen', clM_cool: 'Kühlen', clM_heat_cool: 'Heizen/Kühlen', clM_auto: 'Automatik', clM_dry: 'Entfeuchten', clM_fan_only: 'Lüfter',
     tooWarm: 'zu warm', today: 'heute {}', tooLow: 'zu niedrig', tooHigh: 'zu hoch', below: 'unter {}', above: 'über {}',
     dpReady: 'Alle Punkte erledigt', dpOpen1: 'Noch 1 Punkt offen', dpOpen: 'Noch {} Punkte offen', dpCount: '{} von {n} erledigt',
     dpAuto: 'Von der Karte geprüft', dpHand: 'Selbst abhaken', dpSelf: 'bitte selbst prüfen', dpReset: 'Haken zurücksetzen',
@@ -72,6 +74,8 @@ const STRINGS = {
     ed_battery_capacity: 'Batterie: Kapazität (Ah)', ed_battery_voltage: 'Batterie: Nennspannung (V)',
     ed_capacity_help: 'Für die Restlaufzeit, geschätzt aus Ladestand, Leistung und Kapazität. Leer lassen, um sie nicht anzuzeigen.',
     ed_g_extra: 'Weitere Schalter', ed_sw: 'Schalter', ed_sw_name: 'Name', ed_sw_icon: 'Symbol', ed_sw_min: 'warnen unter', ed_sw_max: 'warnen über',
+    ed_cl: 'Heizung oder Klimagerät', ed_order_cl_title: 'Reihenfolge der Heizungen und Klimageräte',
+    ed_cl_help: 'Zum Beispiel Heizung, Warmwasser oder Klimaanlage. Die Kachel zeigt Ist und Soll, Antippen öffnet den Dialog von Home Assistant. Die Karte selbst schaltet das Gerät nicht.',
     ed_g_sensors: 'Weitere Sensoren', ed_sn: 'Sensor', ed_order_sn_title: 'Reihenfolge der Sensoren',
     ed_sn_help: 'Zum Beispiel Starterbatterie, zweiter Tank oder Türkontakt. Ohne Namen und Symbol gelten die aus Home Assistant.',
     ed_sn_min_help: 'In der Einheit des Sensors. Leer lassen für keine Warnung.',
@@ -109,6 +113,8 @@ const STRINGS = {
     viaSolar: 'from solar', viaCharger: 'from charger', viaBoth: 'from solar and charger', srcUnknown: 'source unknown', chCharging: 'charging', chOnIdle: 'on, not charging', chPowerOff: 'on, power offline',
     sideView: 'Side view',
     tempOut: 'Outside', tempFreezer: 'Freezer', humIn: 'Humidity', humHigh: 'too humid', airOut: 'ventilate', frost: 'Frost risk',
+    clSet: 'Target {}', clA_heating: 'heating', clA_preheating: 'preheating', clA_cooling: 'cooling', clA_drying: 'drying', clA_fan: 'fan running', clA_defrosting: 'defrosting', clA_idle: 'idle',
+    clM_heat: 'Heat', clM_cool: 'Cool', clM_heat_cool: 'Heat/cool', clM_auto: 'Auto', clM_dry: 'Dry', clM_fan_only: 'Fan only',
     tooWarm: 'too warm', today: 'today {}', tooLow: 'too low', tooHigh: 'too high', below: 'below {}', above: 'above {}',
     dpReady: 'All points done', dpOpen1: '1 point still open', dpOpen: '{} points still open', dpCount: '{} of {n} done',
     dpAuto: 'Checked by the card', dpHand: 'Tick off yourself', dpSelf: 'please check yourself', dpReset: 'Reset ticks',
@@ -158,6 +164,8 @@ const STRINGS = {
     ed_battery_capacity: 'Battery: capacity (Ah)', ed_battery_voltage: 'Battery: nominal voltage (V)',
     ed_capacity_help: 'For the remaining time, estimated from charge, power and capacity. Leave empty to hide it.',
     ed_g_extra: 'More switches', ed_sw: 'Switch', ed_sw_name: 'Name', ed_sw_icon: 'Icon', ed_sw_min: 'warn below', ed_sw_max: 'warn above',
+    ed_cl: 'Heater or air conditioner', ed_order_cl_title: 'Order of your heaters and air conditioners',
+    ed_cl_help: 'For example heating, hot water or air conditioning. The tile shows the current and target temperature, tapping it opens the Home Assistant dialog. The card itself does not switch the device.',
     ed_g_sensors: 'More sensors', ed_sn: 'Sensor', ed_order_sn_title: 'Order of your sensors',
     ed_sn_help: 'For example starter battery, second tank or door contact. Without a name and icon the card uses those from Home Assistant.',
     ed_sn_min_help: 'In the unit of the sensor. Leave empty for no warning.',
@@ -402,6 +410,22 @@ function sourceKey(src) {
   return src.unknown ? 'unknown' : '';
 }
 
+// ---- climate.js ----
+const CL_ACTS = { heating: 'heat', preheating: 'heat', cooling: 'cool', drying: 'air', fan: 'air', defrosting: 'air', idle: null };
+const CL_MODES = { heat: 'heat', cool: 'cool', heat_cool: 'air', auto: 'air', dry: 'air', fan_only: 'air' };
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+function climateInfo(state, attrs) {
+  const a = attrs || {}, on = state !== 'off';
+  const one = on ? numState(a.temperature) : null, l = on ? numState(a.target_temp_low) : null, h = on ? numState(a.target_temp_high) : null;
+  const act = on && has(CL_ACTS, a.hvac_action) ? a.hvac_action : '', mode = on && has(CL_MODES, state) ? state : '';
+  return {
+    on, cur: numState(a.current_temperature),
+    lo: one !== null ? one : l !== null ? l : h, hi: one !== null ? one : h !== null ? h : l,
+    act, mode, tone: !on ? 'off' : (act && CL_ACTS[act]) || (mode ? CL_MODES[mode] : 'air'),
+  };
+}
+
 // ---- alarm.js ----
 const AL_MODES = [['away', 2, 'away'], ['night', 4, 'night'], ['home', 1, 'home'], ['vacation', 32, 'vacation'], ['custom_bypass', 16, 'custom']];
 
@@ -486,6 +510,7 @@ const NAME_KEYS = ['battery', 'solar', 'solar2', 'charger', 'fresh', 'grey', 'ga
   'temp_fridge', 'temp_freezer', 'pump', 'light_inside', 'light_outside', 'alarm'];
 const MAX_SWITCHES = 6;
 const MAX_SENSORS = 6;
+const MAX_CLIMATE = 4;
 const MAX_DEPARTURE = 10;
 const MAX_NAME = 40;
 
@@ -537,6 +562,7 @@ function normalizeConfig(raw) {
   }).filter(Boolean).slice(0, max);
   const switches = list(raw.switches, MAX_SWITCHES);
   const sensors = list(raw.sensors, MAX_SENSORS, (o) => ({ min: cfgNum(o.min, null), max: cfgNum(o.max, null) }));
+  const climate = list(raw.climate && !Array.isArray(raw.climate) ? [raw.climate] : raw.climate, MAX_CLIMATE);
   const limit = (x) => { const n = cfgNum(x, null); return n === null ? null : cfgClamp(n, -40, 40); };
   const cap = cfgNum(raw.battery_capacity, 0);
   const lv = raw.leveling && typeof raw.leveling === 'object' ? raw.leveling : {};
@@ -562,7 +588,7 @@ function normalizeConfig(raw) {
     humidity_max: cfgClamp(cfgNum(raw.humidity_max, 70), 40, 100),
     fridge_max: limit(raw.fridge_max),
     freezer_max: limit(raw.freezer_max),
-    switches, sensors,
+    switches, sensors, climate,
     alarm_controls: raw.alarm_controls !== false,
     entities,
     leveling: {
@@ -582,7 +608,7 @@ function normalizeConfig(raw) {
 }
 
 // ---- card.js ----
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 const EX = 2.5, MAXA = 7, BUB = 20, HOLD_MS = 900;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -674,6 +700,7 @@ const IC = {
   power: '<path d="M12 3.5v8"/><path d="M7 6.8a7 7 0 1 0 10 0"/>',
   shield: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.9 7 9.5 4.1-1.6 7-5.3 7-9.5V6z"/>',
 };
+IC.flame = '<path d="M12 3c.6 3.4 5.5 5.6 5.5 10.6A5.5 5.5 0 0 1 12 19.5a5.5 5.5 0 0 1-5.5-5.9c0-2 .9-3.4 2-4.6.3 1.4 1 2.2 1.8 2.6C10 8.6 10.4 5.4 12 3z"/>';
 IC.gauge = '<path d="M4.5 18a9 9 0 1 1 15 0"/><path d="M12 14l4-4.5"/><circle cx="12" cy="14" r="1.4"/>';
 IC.door = '<path d="M7 21V4h10v17M4 21h16"/><path d="M14 12.5v.1"/>';
 IC.shieldOk = IC.shield + '<path d="M9 12l2.2 2.2L15.5 10"/>';
@@ -963,7 +990,7 @@ function sideMiniSVG() {
 }
 
 const barOf = (p, c) => `<div class="t-b"><i style="width:${clamp(p, 0, 100)}%;background:${c}"></i></div>`;
-const ownOf = (k) => { const m = /^own(\d)$/.exec(k); return m ? C.cfg.sensors[+m[1]] : null; };
+const ownOf = (k) => { const m = /^(own|clim)(\d)$/.exec(k); return m ? C.cfg[m[1] === 'own' ? 'sensors' : 'climate'][+m[2]] : null; };
 const miOf = (k) => { const o = ownOf(k), id = o ? o.entity : C.cfg.entities[CFG_OF[k]]; return id ? ` data-mi="${esc(id)}" role="button" tabindex="0"` : ''; };
 const tIcon = (i) => (i[0] === '<' ? i : ic(i, 19));
 function tile(k, icon, color, label, v, unit, bar, sub, subWarn) {
@@ -1027,6 +1054,7 @@ function tilesHTML() {
   }
   if (ti !== 'ok' && hu === 'off') out.push(offTile('humIn', 'hum', nameOf('humIn')));
   else if (ti !== 'ok' && hu === 'ok') out.push(tile('humIn', 'hum', humHigh ? 'var(--c-warn)' : 'var(--c-out)', nameOf('humIn'), nf(val('humIn')), unitOf('humIn', '%'), '', humHigh ? `${t('humHigh')}, ${t('airOut')}` : '', true));
+  C.cfg.climate.forEach((w, i) => { const h = climateTile(w, i); if (h) out.push(h); });
   for (const [k, icon, c] of [['tempOut', 'temp', 'var(--c-out)'], ['tempFridge', 'fridge', 'var(--c-cold)'], ['tempFreezer', 'snow', 'var(--c-cold)']]) {
     const s = st(k);
     const lim = k === 'tempFridge' ? C.cfg.fridge_max : k === 'tempFreezer' ? C.cfg.freezer_max : null;
@@ -1056,6 +1084,18 @@ function ownTile(w, i) {
   const lim = limitOf(n, w.min, w.max), sub = limTxt(lim, w, unit);
   const c = lim ? 'var(--c-warn)' : 'var(--c-sw)';
   return tile(k, ico, c, label, nf(n, d), unit, unit === '%' && a.device_class !== 'humidity' ? barOf(n, c) : '', sub, true);
+}
+const CL_COLOR = { heat: 'var(--c-temp)', cool: 'var(--c-cold)', air: 'var(--c-sw)', off: 'var(--secondary-text-color)' };
+function climateTile(w, i) {
+  const k = 'clim' + i, s = C.hass.states[w.entity], a = (s && s.attributes) || {}, icon = w.icon || a.icon;
+  const ico = (own) => (icon && hasHaIcon() ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : own), label = esc(w.name || a.friendly_name || w.entity);
+  if (isOff(s)) return C.cfg.offline === 'hide' ? '' : offTile(k, ico('flame'), label);
+  const I = climateInfo(s.state, a), us = C.hass.config && C.hass.config.unit_system, unit = (us && us.temperature) || '°C';
+  const deg = (v) => nf(v, Math.min(1, decimalsOf(v))), want = I.lo === null ? '' : I.lo === I.hi ? deg(I.lo) : `${deg(I.lo)}–${deg(I.hi)}`;
+  const mode = !I.on ? t('off') : I.act ? t('clA_' + I.act) : I.mode ? t('clM_' + I.mode) : esc(C.hass.formatEntityState ? C.hass.formatEntityState(s) : s.state);
+  const look = [k, ico(I.tone === 'cool' ? 'snow' : 'flame'), CL_COLOR[I.tone], label];
+  if (I.cur !== null) return tile(...look, nf(I.cur, 1), unit, '', [want && `<span class="nw">${t('clSet').replace('{}', want + NB + esc(unit))}</span>`, mode].filter(Boolean).join(' · '));
+  return want ? tile(...look, want, unit, '', `${t('clSet').replace('{}', '').trim()} · ${mode}`) : tile(...look, `<span class="tx">${mode}</span>`, '');
 }
 const hasHaIcon = () => typeof customElements !== 'undefined' && !!customElements.get('ha-icon');
 const actBtn = (attrs, c, on, dis, ico, label, sub, cls = '') => `<button class="act ${on ? 'on' : ''} ${dis ? 'dis' : ''}" style="--c:${c}" data-a="toggle" ${attrs} ${dis ? 'disabled' : ''} aria-pressed="${!!on}"><span class="a-i">${ico}</span><span class="a-t">${label}<small class="${cls}">${sub}</small></span></button>`;
@@ -1593,6 +1633,10 @@ class CamperCard extends HTMLElement {
     for (const id of Object.values(c.entities)) { const s = h.states[id]; parts.push(s ? `${s.state}|${(s.attributes && s.attributes.unit_of_measurement) || ''}` : '-'); }
     const al = c.entities.alarm && h.states[c.entities.alarm];
     if (al) { const a = al.attributes || {}; parts.push(JSON.stringify([a.open_sensors, a.bypassed_sensors, a.delay, a.changed_by, a.code_format, a.code_arm_required, a.supported_features, al.last_changed])); }
+    for (const w of c.climate) {
+      const s = h.states[w.entity], a = (s && s.attributes) || {};
+      parts.push(s ? JSON.stringify([s.state, a.current_temperature, a.temperature, a.target_temp_low, a.target_temp_high, a.hvac_action, a.friendly_name, a.icon]) : '-');
+    }
     for (const w of [...c.switches, ...c.sensors, ...(c.departure ? c.departure.items : [])]) {
       const s = w.entity && h.states[w.entity], a = (s && s.attributes) || {};
       parts.push(s ? `${s.state}|${a.friendly_name}|${a.icon}|${a.unit_of_measurement}` : '-');
@@ -1759,7 +1803,8 @@ const ONOFF = { entity: { domain: ['switch', 'light', 'input_boolean'] } };
 const empty = (v) => v === undefined || v === null || v === '';
 const SLOTS = Array.from({ length: MAX_SWITCHES }, (_, i) => i + 1);
 const SN_SLOTS = Array.from({ length: MAX_SENSORS }, (_, i) => i + 1);
-const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
+const CL_SLOTS = Array.from({ length: MAX_CLIMATE }, (_, i) => i + 1);
+const LISTS = [['switches', 'sw', SLOTS, ['name', 'icon']], ['climate', 'cl', CL_SLOTS, ['name', 'icon']], ['sensors', 'sn', SN_SLOTS, ['name', 'icon', 'min', 'max']]];
 
 const DP_SLOTS = Array.from({ length: MAX_DEPARTURE }, (_, i) => i + 1);
 const DP_PROPS = ['name', 'state', 'min', 'max'];
@@ -1789,7 +1834,7 @@ function flattenConfig(cfg) {
   if (empty(d.name_pump) && !empty(cfg.pump_name)) d.name_pump = cfg.pump_name;
   d.frost_warning = cfg.frost_warning !== false;
   d.alarm_controls = cfg.alarm_controls !== false;
-  for (const [key, p, slots, props] of LISTS) (Array.isArray(cfg[key]) ? cfg[key] : []).slice(0, slots.length).forEach((s, i) => {
+  for (const [key, p, slots, props] of LISTS) (Array.isArray(cfg[key]) ? cfg[key] : key === 'climate' && cfg[key] ? [cfg[key]] : []).slice(0, slots.length).forEach((s, i) => {
     const o = typeof s === 'string' ? { entity: s } : s || {};
     if (empty(o.entity)) return;
     d[p + (i + 1)] = o.entity;
@@ -1803,7 +1848,7 @@ function flattenConfig(cfg) {
   }
   return d;
 }
-const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'departure', 'pump_name', 'frost_warning', 'alarm_controls']);
+const OWN = new Set([...TOP_FIELDS, 'type', 'entities', 'leveling', 'names', 'switches', 'sensors', 'climate', 'departure', 'pump_name', 'frost_warning', 'alarm_controls']);
 function unflattenConfig(data, prev) {
   const out = { type: (prev && prev.type) || 'custom:camper-card' };
   if (prev) for (const k of Object.keys(prev)) if (!OWN.has(k)) out[k] = prev[k];
@@ -1887,7 +1932,7 @@ class CamperCardEditor extends EditorBase {
       .ord span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
       .zero .ord button{padding:4px 12px}
       .warn{padding:12px;border-radius:8px;background:var(--warning-color,#ffa600);color:#000;font-size:13px}
-    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="orderDp" data-l="departure" hidden></div><div class="zero" id="zero"></div>`;
+    </style><div id="form"></div><div class="zero" id="order" data-l="switches" hidden></div><div class="zero" id="orderSn" data-l="sensors" hidden></div><div class="zero" id="orderCl" data-l="climate" hidden></div><div class="zero" id="orderDp" data-l="departure" hidden></div><div class="zero" id="zero"></div>`;
     this.shadowRoot.getElementById('zero').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'zero') this._setZero(); else if (b.dataset.a === 'reset') this._resetZero();
@@ -1923,7 +1968,7 @@ class CamperCardEditor extends EditorBase {
       return L(c.vehicle === 'caravan' ? (V[c.outline].axles === 2 ? 'ed_base_tandem' : 'ed_base_caravan') : 'ed_base_wheels');
     }
     if (s.name.startsWith('name_')) { const k = s.name.slice(5); return k === 'gas2' ? `${L('gas')} 2` : k === 'solar2' ? `${L('solar')} 2` : L(ENTITY_KEYS[k]); }
-    const m = /^(sw|sn)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
+    const m = /^(sw|sn|cl)(\d)(?:_(name|icon|min|max))?$/.exec(s.name);
     if (m) return `${L('ed_' + m[1])} ${m[2]}${m[3] ? `: ${L('ed_sw_' + m[3])}` : ''}`;
     const p = /^dp(\d+)(?:_(name|state|min|max))?$/.exec(s.name);
     if (p) return `${L('ed_dp')} ${p[1]}: ${L('ed_dp_' + (p[2] || 'entity'))}`;
@@ -1940,6 +1985,7 @@ class CamperCardEditor extends EditorBase {
     if (s.name === 'frost_warning') return L('ed_frost_help');
     if (s.name === 'sw1') return L('ed_sw_help');
     if (s.name === 'sn1') return L('ed_sn_help');
+    if (s.name === 'cl1') return L('ed_cl_help');
     if (['dp_on', 'dp_auto', 'dp_standard', 'dp1', 'dp1_name'].includes(s.name)) return L(`ed_${s.name}_help`);
     if (/^dp\d+_state$/.test(s.name)) return L('ed_dp_state_help');
     if (s.name === 'sn1_min') return L('ed_sn_min_help');
@@ -1982,6 +2028,10 @@ class CamperCardEditor extends EditorBase {
         { name: 'gas2', selector: NUMERIC }, { name: 'gas2_availability', selector: { entity: {} } },
       ]),
       g('g_climate', [
+        ...CL_SLOTS.slice(0, Math.min(MAX_CLIMATE, c.climate.length + 1)).flatMap((i) => [
+          { name: `cl${i}`, selector: { entity: { domain: ['climate'] } } },
+          ...(c.climate[i - 1] ? [{ name: `cl${i}_name`, selector: { text: {} } }, { name: `cl${i}_icon`, selector: { icon: {} } }] : []),
+        ]),
         { name: 'temp_inside', selector: NUMERIC }, { name: 'humidity_inside', selector: NUMERIC }, { name: 'temp_outside', selector: NUMERIC },
         { name: 'temp_fridge', selector: NUMERIC }, { name: 'fridge_max', selector: num(-10, 30, 0.5, '°C') },
         { name: 'temp_freezer', selector: NUMERIC }, { name: 'freezer_max', selector: num(-40, 10, 0.5, '°C') },
@@ -2047,7 +2097,7 @@ class CamperCardEditor extends EditorBase {
     const L = this._L, key = box.dataset.l, sw = listOf(this._norm(), key), h = this._hass;
     box.hidden = sw.length < 2;
     if (box.hidden) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h3>${L({ sensors: 'ed_order_sn_title', departure: 'ed_order_dp_title' }[key] || 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
+    box.innerHTML = `<h3>${L({ sensors: 'ed_order_sn_title', climate: 'ed_order_cl_title', departure: 'ed_order_dp_title' }[key] || 'ed_order_title')}</h3><p>${L('ed_order_hint')}</p>${sw.map((w, i) => `<div class="ord"><span data-nm="${i}"></span>
       <button data-a="up" data-i="${i}" aria-label="${L('ed_up')}" title="${L('ed_up')}" ${i ? '' : 'disabled'}>↑</button>
       <button data-a="down" data-i="${i}" aria-label="${L('ed_down')}" title="${L('ed_down')}" ${i < sw.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}`;
     box.querySelectorAll('[data-nm]').forEach((e) => {

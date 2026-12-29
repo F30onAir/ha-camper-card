@@ -4,7 +4,7 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 
 *Deutsch:* Dashboard-Karte für Home Assistant: Wohnwagen, Wohnmobil oder Camper Van in der Seitenansicht mit Tanks, Batterie, Solar und Licht, dazu Ausrichten mit Keilhöhen. Deutsch und Englisch, funktioniert ohne Internet, braucht keine Integration.
 
-> **Status: early test version (0.8.0).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
+> **Status: early test version (0.9.0).** Feedback is very welcome, please open an [issue](https://github.com/F30onAir/ha-camper-card/issues). Vehicle outlines are self-drawn generic approximations, not manufacturer drawings.
 
 <p align="center"><img src="https://raw.githubusercontent.com/F30onAir/ha-camper-card/main/docs/images/overview-dark.png" alt="Camper Card in dark theme: caravan in side view with lit windows, solar panel, battery, fresh water tank and gas bottle, tiles for battery, solar, water, gas and temperatures below" width="640"></p>
 
@@ -13,6 +13,7 @@ Dashboard card for Home Assistant: a caravan, motorhome or camper van in side vi
 - Side view with 9 outlines: caravan (rounded, angular, twin axle), motorhome (semi-integrated, alcove, integrated), camper van (high roof, pop-up roof, panel van of the Ducato / Boxer / Jumper type)
 - Fresh water, grey water (motorhome and van), one or two gas bottles, battery, one or two solar sources (roof and solar bag), charger
 - Temperatures inside, outside, fridge and freezer, inside humidity with a "too humid" hint
+- Heating, hot water and air conditioning: tiles with current and target temperature for up to 4 `climate` entities, tap to open the Home Assistant dialog
 - Remaining battery time ("lasts approx. 10 h", "full in approx. 2 h") from charge, power and capacity
 - Solar yield of today below the current solar power
 - "Too warm" hint for fridge and freezer, with your own limits
@@ -52,6 +53,7 @@ The card is only the display. It has no integration of its own and talks to no d
 | `light_inside`, `light_outside` | switch or light | on/off | lights, tap the card to switch |
 | `switches:` (list) | switch, light, input_boolean, fan | on/off | up to 6 switches of your own, tap to switch |
 | `sensors:` (list) | sensor, binary_sensor, input_number, number | any | up to 6 sensors of your own, display only, see below |
+| `climate:` (list) | climate | °C or °F | up to 4 heaters, boilers or air conditioners, display only, see below |
 | `alarm` | alarm_control_panel | state | Alarmo or any other alarm panel, see below |
 | `pitch`, `roll` | sensor | ° (also %, rad, mrad) | tilt sensor, lengthwise and sideways |
 
@@ -64,6 +66,8 @@ Number fields also take `input_number` and `number`, switch fields also `input_b
 **Frost warning.** When a tank holds water (more than 2 %) and the temperature falls below `frost_temp` (default 3 °C), the tank tile says "Frost risk" and the tank in the side view gets a snowflake. Tanks inside the body use the inside temperature first, underfloor tanks the outside temperature first. Turn it off with `frost_warning: false`.
 
 **Humidity.** `humidity_inside` appears below the inside temperature, or as its own tile without one. From `humidity_max` (default 70 %) the card shows "too humid".
+
+**Heating, hot water and air conditioning.** Under `climate:` (in the editor: "Climate") you can add up to 4 `climate` entities, no matter which heater or integration they come from. Each entry has an `entity` and optionally `name` and `icon` (for example `mdi:water-boiler`). The tile shows the current temperature, below it the target and what the device is doing. Tap it to open the Home Assistant dialog, where you switch the device and set the target. The tile itself never switches anything, so an accidental tap on it cannot start a gas heater. The tile says "heating" only when the device reports that it is heating right now. If the integration does not report this, for example `truma_inetbox`, the tile shows the selected mode ("Heat") instead.
 
 **Your own switches.** Under `switches:` (in the editor: "More switches") you can add up to 6 entities, each with an optional `name` and `icon` (for example `mdi:fridge`). Without a name the card uses the name from Home Assistant. In the editor, the box "Order of your switches" below the form moves them up and down with arrows, the card shows them in that order.
 
@@ -150,7 +154,7 @@ If a direction is reversed or the axes are swapped, fix it in the card editor (i
 
 </details>
 
-*Deutsch:* Die Karte ist nur die Anzeige und bringt keine eigene Integration mit. Sie liest Entitäten, die schon in Home Assistant sind, egal ob über Zigbee, Bluetooth, ESPHome, MQTT oder Victron. Tanks, Gas und Batterie in %, Leistungen in W, Neigung in Grad. Alles ist optional, fehlende Teile werden ausgeblendet. Bis zu zwei Gasflaschen und zwei Solarquellen (z. B. Dach und Solartasche, die Kachel zeigt die Summe und beide Werte), jede Kachel lässt sich unter `names:` selbst benennen. Neu in 0.3: Temperatur außen und Gefrierfach, Luftfeuchte innen mit Hinweis „zu feucht“, Restlaufzeit der Batterie (mit `battery_capacity` in Ah), Frostwarnung für Tanks mit Wasser und bis zu sechs eigene Schalter unter `switches:`. Neu in 0.4: Alarmanlage unter `alarm`, zum Beispiel Alarmo, mit Schild an der Tür, Restzeit der Verzögerung, Scharf- und Unscharfschalten (Unscharf ohne Code nur durch Gedrückthalten, der Code wird nie gespeichert), offenen Sensoren und „Trotzdem scharf schalten“. Neu in 0.5.1: nur Übersicht oder nur Ausrichten (`show`, damit auch als zwei getrennte Karten) und eigene Schalter im Editor per Pfeil sortieren. Neu in 0.6: bis zu sechs eigene Sensor-Kacheln unter `sensors:` mit Warnschwellen (zum Beispiel Starterbatterie), Hinweis „zu warm“ für Kühlschrank und Gefrierfach (`fridge_max`, `freezer_max`), Solarertrag heute (`solar_energy`) und ein Hinweis, wenn statt der Leistung ein Energiezähler zugewiesen ist. Neu in 0.7: Abfahrtskontrolle (`departure: true`) als eigene Ansicht. Pumpe, Licht, Ladegerät und eigene Sensoren prüft die Karte, den Rest (zum Beispiel Stützen, Keile, Kupplung) hakst du selbst ab. Haken gelten 12 Stunden und nur auf dem jeweiligen Gerät, geschaltet wird nichts. Neu in 0.8: Anordnung fürs Querformat auf Tablets. Links stehen Fahrzeug, Alarmanlage und Schalter, rechts die Kacheln. Hochkant und auf dem Handy bleibt alles untereinander, abschaltbar mit `layout: stacked`. Getestet im Wohnwagen mit Bluetooth-BMS (BMS BLE), Mopeka-Gassensor, E-Waterlevel über ESPHome und Zigbee-Schalter.
+*Deutsch:* Die Karte ist nur die Anzeige und bringt keine eigene Integration mit. Sie liest Entitäten, die schon in Home Assistant sind, egal ob über Zigbee, Bluetooth, ESPHome, MQTT oder Victron. Tanks, Gas und Batterie in %, Leistungen in W, Neigung in Grad. Alles ist optional, fehlende Teile werden ausgeblendet. Bis zu zwei Gasflaschen und zwei Solarquellen (z. B. Dach und Solartasche, die Kachel zeigt die Summe und beide Werte), jede Kachel lässt sich unter `names:` selbst benennen. Neu in 0.3: Temperatur außen und Gefrierfach, Luftfeuchte innen mit Hinweis „zu feucht“, Restlaufzeit der Batterie (mit `battery_capacity` in Ah), Frostwarnung für Tanks mit Wasser und bis zu sechs eigene Schalter unter `switches:`. Neu in 0.4: Alarmanlage unter `alarm`, zum Beispiel Alarmo, mit Schild an der Tür, Restzeit der Verzögerung, Scharf- und Unscharfschalten (Unscharf ohne Code nur durch Gedrückthalten, der Code wird nie gespeichert), offenen Sensoren und „Trotzdem scharf schalten“. Neu in 0.5.1: nur Übersicht oder nur Ausrichten (`show`, damit auch als zwei getrennte Karten) und eigene Schalter im Editor per Pfeil sortieren. Neu in 0.6: bis zu sechs eigene Sensor-Kacheln unter `sensors:` mit Warnschwellen (zum Beispiel Starterbatterie), Hinweis „zu warm“ für Kühlschrank und Gefrierfach (`fridge_max`, `freezer_max`), Solarertrag heute (`solar_energy`) und ein Hinweis, wenn statt der Leistung ein Energiezähler zugewiesen ist. Neu in 0.7: Abfahrtskontrolle (`departure: true`) als eigene Ansicht. Pumpe, Licht, Ladegerät und eigene Sensoren prüft die Karte, den Rest (zum Beispiel Stützen, Keile, Kupplung) hakst du selbst ab. Haken gelten 12 Stunden und nur auf dem jeweiligen Gerät, geschaltet wird nichts. Neu in 0.8: Anordnung fürs Querformat auf Tablets. Links stehen Fahrzeug, Alarmanlage und Schalter, rechts die Kacheln. Hochkant und auf dem Handy bleibt alles untereinander, abschaltbar mit `layout: stacked`. Neu in 0.9: Heizung, Warmwasser und Klimaanlage unter `climate:`, bis zu vier `climate`-Entitäten aus beliebigen Einbindungen. Die Kachel zeigt Ist, Soll und Zustand, Antippen öffnet den Dialog von Home Assistant, die Karte selbst schaltet dort nichts. Getestet im Wohnwagen mit Bluetooth-BMS (BMS BLE), Mopeka-Gassensor, E-Waterlevel über ESPHome und Zigbee-Schalter.
 
 ## Screenshots
 
@@ -238,6 +242,12 @@ sensors:                  # optional, up to 6, display only
   - entity: sensor.external_tank
     max: 95               # optional, warn above
   - binary_sensor.door    # short form
+climate:                  # optional, up to 4, tap opens the Home Assistant dialog
+  - entity: climate.truma_room
+    name: Heating
+  - entity: climate.truma_water
+    name: Hot water
+    icon: mdi:water-boiler
 departure:                # optional, departure: true is enough for the defaults
   standard: [lockers, windows, gas, shore, steadies, chocks, jockey, hitch, plug, handbrake]   # also: roof, awning, step
   auto: true              # also check pump, lights and charger

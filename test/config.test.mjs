@@ -204,3 +204,13 @@ test('0.6: Kühlschrank und Gefrierfach ohne Grenze kein Hinweis, Solarertrag al
   assert.equal(normalizeConfig({ freezer_max: -999 }).freezer_max, -40);
   assert.deepEqual(c.entities, { solar_energy: 'sensor.day', solar2_energy: 'sensor.day2' });
 });
+
+test('0.9: Heizung und Klimageräte als Liste oder einzeln, höchstens vier (Issue #21)', () => {
+  assert.deepEqual(normalizeConfig({}).climate, []);
+  const c = normalizeConfig({ climate: [{ entity: 'climate.room', name: ' Heizung ', icon: 'mdi:radiator', min: 1 }, 'climate.water', { name: 'ohne' }, null] });
+  assert.deepEqual(c.climate, [{ entity: 'climate.room', name: 'Heizung', icon: 'mdi:radiator' }, { entity: 'climate.water', name: null, icon: null }]);
+  assert.deepEqual(normalizeConfig({ climate: 'climate.room' }).climate, [{ entity: 'climate.room', name: null, icon: null }]);
+  assert.deepEqual(normalizeConfig({ climate: { entity: 'climate.room', name: 'Truma' } }).climate, [{ entity: 'climate.room', name: 'Truma', icon: null }]);
+  assert.equal(normalizeConfig({ climate: Array.from({ length: 7 }, (_, i) => `climate.c${i}`) }).climate.length, 4);
+  for (const x of [true, null, '', 5, {}]) assert.deepEqual(normalizeConfig({ climate: x }).climate, []);
+});

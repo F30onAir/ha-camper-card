@@ -178,3 +178,17 @@ test('Editor 0.6: Sensoren verschieben behält Schwellen, Schalter bleiben unber
   assert.deepEqual(n.switches, c.switches);
   assert.equal(moveItem(c, 'sensors', 0, -1), c);
 });
+
+test('Editor 0.9: Heizung und Klimageräte überstehen das Formular und lassen sich sortieren', () => {
+  const c = { ...cfg, climate: [{ entity: 'climate.room', name: 'Heizung', icon: 'mdi:radiator' }, 'climate.water'] };
+  const flat = flattenConfig(c);
+  assert.deepEqual([flat.cl1, flat.cl1_name, flat.cl1_icon, flat.cl2], ['climate.room', 'Heizung', 'mdi:radiator', 'climate.water']);
+  const back = unflattenConfig(flat, c);
+  assert.deepEqual(back.climate, [{ entity: 'climate.room', name: 'Heizung', icon: 'mdi:radiator' }, { entity: 'climate.water' }]);
+  assert.deepEqual(moveItem(back, 'climate', 1, -1).climate, [{ entity: 'climate.water' }, { entity: 'climate.room', name: 'Heizung', icon: 'mdi:radiator' }]);
+  // Einzelnes Gerät ohne Liste geht nicht verloren, geleerte Felder verschwinden
+  const one = { ...cfg, climate: 'climate.room' };
+  assert.deepEqual(unflattenConfig(flattenConfig(one), one).climate, [{ entity: 'climate.room' }]);
+  assert.equal('climate' in unflattenConfig({ ...flat, cl1: '', cl2: undefined }, c), false);
+  assert.equal('climate' in unflattenConfig(flattenConfig(cfg), cfg), false);
+});
